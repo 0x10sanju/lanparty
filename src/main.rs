@@ -1,23 +1,17 @@
-use std::{net::UdpSocket, process::Command, thread, time::Duration};
-
 fn main() {
     send_udp_packets_to_broadcast();
 }
 
-// Keep
-pub fn ip_command_exists() -> bool {
+use std::{net::UdpSocket, process::Command, thread, time::Duration};
+
+fn ip_command_exists() -> bool {
     Command::new("ip")
         .arg("-V")
         .output()
         .is_ok_and(|output| output.status.success())
 }
 
-// The logic should be
-// If the above function returns true, continue
-// else just return none;
-
-// Keep
-pub fn get_user_ip_and_network_interface() -> Option<(String, String)> {
+fn get_user_ip_and_network_interface() -> Option<(String, String)> {
     if let Ok(output) = Command::new("ip")
         .args(["route", "get", "8.8.8.8"])
         .output()
@@ -45,8 +39,7 @@ pub fn get_user_ip_and_network_interface() -> Option<(String, String)> {
     None
 }
 
-// Keep
-pub fn get_broadcast_addr(interface: &str) -> Option<String> {
+fn get_broadcast_addr(interface: &str) -> Option<String> {
     if let Ok(output) = Command::new("ip")
         .args(["address", "show", interface])
         .output()
@@ -68,8 +61,7 @@ pub fn get_broadcast_addr(interface: &str) -> Option<String> {
     None
 }
 
-// Keep
-fn send_udp_packets_to_broadcast() -> Option<()> {
+pub fn send_udp_packets_to_broadcast() -> Option<()> {
     if !ip_command_exists() {
         return None;
     }
@@ -77,13 +69,31 @@ fn send_udp_packets_to_broadcast() -> Option<()> {
     let (interface, user_ip) = get_user_ip_and_network_interface()?;
     let broadcast = get_broadcast_addr(&interface)?;
 
-    let socket = UdpSocket::bind(format!("{user_ip}:55555")).ok()?;
+    let socket = UdpSocket::bind(format!("{user_ip}:0")).ok()?;
     socket.set_broadcast(true).ok()?;
-    let payload = format!("{user_ip}:55555");
     let destination = format!("{broadcast}:55555");
     loop {
         thread::sleep(Duration::from_secs(1));
 
-        socket.send_to(payload.as_bytes(), &destination).ok()?;
+        socket.send_to(b"LANPARTY", &destination).ok()?;
+    }
+}
+
+pub fn receive_udp_packets_from_broadcast() -> Option<String> {
+    if !ip_command_exists() {
+        return None;
+    }
+
+    let socket = UdpSocket::bind("0.0.0.0:55555").ok()?;
+    let mut buf = [0u8; 1024];
+
+    loop {
+        let (n, sender) = socket.recv_from(&mut buf).ok()?;
+
+        if &buf[..n] != b"LANPARTY" {
+            continue;
+        }
+
+        return Some(format!("{}", sender.ip()));
     }
 }
