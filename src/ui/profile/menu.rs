@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui::{InputMode, UiState};
+use crate::state::ui::{InputMode, UiState};
 
 pub const PROFILE_OPTIONS_MAX_INDEX: usize = 1;
 
