@@ -13,16 +13,18 @@ pub fn ip_command_exists() -> bool {
         .is_ok_and(|status| status.success())
 }
 
-fn get_os_id() -> std::io::Result<String> {
-    let output = fs::read_to_string("/etc/os-release")?;
+fn get_os_id() -> Option<String> {
+    let output = fs::read_to_string("/etc/os-release")
+        .or_else(|_| fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
 
     for line in output.lines() {
-        if let Some(id) = line.strip_prefix("ID=") {
-            return Ok(id.trim_matches('"').to_string());
+        if let Some(id) = line.trim().strip_prefix("ID=") {
+            return Some(id.trim_matches(&['"', '\'']).to_string());
         }
     }
 
-    Ok(String::from("NOT FOUND"))
+    None
 }
 
 pub fn command_to_install_ip() -> Option<String> {
