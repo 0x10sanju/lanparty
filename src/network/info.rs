@@ -3,7 +3,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use color_eyre::{Result, eyre::eyre};
 
 pub struct NetworkInfo {
-    pub ipv4: Ipv4Addr,
+    pub local_ipv4: Ipv4Addr,
     pub broadcast: Ipv4Addr,
 }
 
@@ -14,12 +14,15 @@ impl NetworkInfo {
         let [a, b, c, _]: [u8; 4] = ipv4.octets();
         let broadcast = Ipv4Addr::new(a, b, c, 255);
 
-        Ok(Self { ipv4, broadcast })
+        Ok(Self {
+            local_ipv4: ipv4,
+            broadcast,
+        })
     }
 }
 
 fn primary_ipv4() -> Option<Ipv4Addr> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket
         .connect("192.0.2.1:80")
         .or_else(|_| socket.connect("192.168.0.1:80"))
