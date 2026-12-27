@@ -70,6 +70,10 @@ pub fn get_network_interface_and_user_ip() -> std::io::Result<(String, String)> 
             }
         }
 
+        dbg!(
+            "get_network_interface_and_user_ip() -> std::io::Result<(String, String)>: {:?}",
+            (&interface, &user_ip)
+        );
         return Ok((interface, user_ip));
     }
 
@@ -92,6 +96,10 @@ pub fn get_broadcast_addr(interface: &str) -> std::io::Result<String> {
                         if w2 == "brd"
                             && let Some(broadcast) = words.next()
                         {
+                            dbg!(
+                                "get_broadcast_addr(interface: &str) -> std::io::Result<String>: {:?}",
+                                broadcast.to_string()
+                            );
                             return Ok(broadcast.to_string());
                         }
                     }
@@ -99,7 +107,6 @@ pub fn get_broadcast_addr(interface: &str) -> std::io::Result<String> {
             }
         }
     }
-
     Err(std::io::Error::other("Failed to get broadcast address"))
 }
 
@@ -115,6 +122,7 @@ pub fn get_local_ip() -> Option<IpAddr> {
                 && let Some(ip) = words.next()
                 && let Ok(ip) = ip.parse::<IpAddr>()
             {
+                dbg!("get_local_ip() -> Option<IpAddr>: {}", ip);
                 return Some(ip);
             }
         }
