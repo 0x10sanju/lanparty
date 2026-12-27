@@ -52,41 +52,6 @@ pub fn command_to_install_ip() -> Option<&'static str> {
     None
 }
 
-// fn get_os_ids() -> Option<(String, Option<String>)> {
-//     let output = fs::read_to_string("/etc/os-release")
-//         .or_else(|_| fs::read_to_string("/usr/lib/os-release"))
-//         .ok()?;
-//
-//     let (mut id, mut id_like): (Option<String>, Option<String>) = (None, None);
-//
-//     for line in output.lines() {
-//         let line = line.trim();
-//         if let Some(val) = line.strip_prefix("ID=") && id != None {
-//             id = Some(val.trim_matches(&['"', '\'']).to_string())
-//         } else if let Some(val) = line.strip_prefix("ID_LIKE=") && id_like != None {
-//             id_like = Some(val.trim_matches(&['"', '\'']).to_string())
-//         }
-//     }
-// }
-//
-// pub fn command_to_install_ip() -> Option<&'static str> {
-//     if let Some(os) = get_os_ids() {
-//         match os.as_str() {
-//             "arch" => Some("pacman -S --needed iproute2"),
-//             "debian" | "ubuntu" => Some("apt install iproute2"),
-//             "fedora" => Some("dnf install iproute"),
-//             _ => None,
-//         }
-//     } else {
-//         None
-//     }
-//
-//     // match get_os_id()?.as_str() {
-//     //     "arch" => Some("pacman -S --needed iproute2"),
-//     //     _ => None
-//     // }
-// }
-
 pub fn get_network_interface_and_user_ip() -> std::io::Result<(String, String)> {
     if let Ok(output) = Command::new("ip")
         .args(["route", "get", "8.8.8.8"])
