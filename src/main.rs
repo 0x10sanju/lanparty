@@ -23,9 +23,12 @@ use crate::{
     },
     ui::{
         border,
-        chat::{gc_client, gc_host, private_chat},
-        error_page, file_transfer_menu, gc_selector, group_chat_menu, home, private_chat_menu,
-        profile_menu, themes_menu,
+        chat::{
+            direct::direct_chat,
+            group::{gc_client, gc_host, gc_selector},
+        },
+        error_page, file_transfer_menu, group_chat_menu, home, private_chat_menu, profile_menu,
+        themes_menu,
     },
 };
 
@@ -96,7 +99,7 @@ fn main() {
                 && let Some(mode) = ui_state.in_chat
             {
                 match mode {
-                    InChat::Private => private_chat::draw_host(frame, inner),
+                    InChat::Private => direct_chat::draw_host(frame, inner),
                     InChat::Group => {
                         if let Some(mode) = ui_state.gc_mode {
                             match mode {
