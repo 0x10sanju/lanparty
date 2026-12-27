@@ -13,6 +13,7 @@ use crate::{
 
 const DISCOVERY_PACKET: &str = "LANPARTY";
 const DISCOVERY_PORT: u16 = 55555;
+const MAX_PACKET_SIZE: usize = 24 * 1024;
 
 // Discovery 1 (UDP)
 pub fn send_udp_packets_to_broadcast(username: &str) -> std::io::Result<()> {

@@ -1,10 +1,16 @@
-use std::{fs, net::IpAddr, process::Command};
+use std::{
+    fs,
+    net::IpAddr,
+    process::{Command, Stdio},
+};
 
 pub fn ip_command_exists() -> bool {
     Command::new("ip")
         .arg("-V")
-        .output()
-        .is_ok_and(|output| output.status.success())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn get_os_id() -> std::io::Result<String> {
