@@ -18,7 +18,7 @@ pub fn draw_home(frame: &mut Frame, area: Rect, ui_state: &UiState) {
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/banner.txt");
+    let banner = include_str!("../../assets/banners/lanparty.txt");
     let colors = ui_state.theme.colors();
     let banner_width = banner
         .lines()

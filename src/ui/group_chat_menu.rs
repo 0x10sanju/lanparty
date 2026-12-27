@@ -205,7 +205,7 @@ pub fn draw_group_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &UiSt
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/group_chat_banner.txt");
+    let banner = include_str!("../../assets/banners/group_chat.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner
