@@ -13,14 +13,10 @@ pub fn ip_command_exists() -> bool {
         .is_ok_and(|status| status.success())
 }
 
-fn get_os_release() -> Option<String> {
-    fs::read_to_string("/etc/os-release")
-        .or_else(|_| fs::read_to_string("/usr/lib/os-release"))
-        .ok()
-}
-
 pub fn command_to_install_ip() -> Option<&'static str> {
-    let content = get_os_release()?;
+    let content = fs::read_to_string("/etc/os-release")
+        .or_else(|_| fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
 
     let mut id = None;
     let mut id_like = None;
