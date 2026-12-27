@@ -5,48 +5,45 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui_state::{InputMode, UiState};
+pub const PRIVATE_CHAT_MODES_MAX_INDEX: usize = 1;
 
-pub const FILE_TRANSFER_OPTIONS_MAX_INDEX: usize = 2;
-
-pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
+pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
     let colors = ui_state.theme.colors();
 
-    let [_, title, _, options, _] = Layout::vertical([
+    let [_, title, _, options, _, warning] = Layout::vertical([
         Constraint::Percentage(10),
         Constraint::Percentage(20),
-        Constraint::Percentage(5),
+        Constraint::Percentage(3),
         Constraint::Percentage(50),
+        Constraint::Percentage(5),
         Constraint::Percentage(10),
     ])
     .areas(area);
 
     draw_banner(frame, title, ui_state);
 
-    let [send_area, receive_area, back_area] = Layout::vertical([
+    let [info_area, connect_area, back_area] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(5),
-        Constraint::Length(5),
+        Constraint::Length(4),
+        Constraint::Length(4),
     ])
     .spacing(1)
     .areas(options);
 
-    let [send, send_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(send_area);
+    let [info] = Layout::horizontal([Constraint::Length(40)])
+        .flex(Flex::Center)
+        .areas(info_area);
 
-    let [receive, receive_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(receive_area);
+    let [connect, connect_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(connect_area);
 
     let [back, back_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(back_area);
+        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(back_area);
 
-    let [send] = Layout::horizontal([Constraint::Length(22)])
+    let [connect] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
-        .areas(send);
-
-    let [receive] = Layout::horizontal([Constraint::Length(22)])
-        .flex(Flex::Center)
-        .areas(receive);
+        .areas(connect);
 
     let [back] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
@@ -60,8 +57,30 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
 
     let border_style = Style::default().fg(colors.accent);
 
-    // Send
-    let send_block = Block::bordered()
+    // IP address
+    let info_block = Block::bordered()
+        .border_type(BorderType::Double)
+        .border_style(border_style);
+
+    frame.render_widget(info_block.clone(), info);
+
+    let info_inner = info_block.inner(info);
+
+    let ip_display = if ui_state.input_mode == Some(InputMode::PrivateChat) {
+        ui_state.input.clone()
+    } else {
+        format!("Your IP: {}", ui_state.local_ip)
+    };
+
+    frame.render_widget(
+        Paragraph::new(ip_display)
+            .style(text_style)
+            .alignment(Alignment::Center),
+        info_inner,
+    );
+
+    // Connect
+    let connect_block = Block::bordered()
         .border_type(BorderType::Double)
         .border_style(if ui_state.submenu_hovered == Some(0) {
             Style::default()
@@ -71,15 +90,15 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
             border_style
         });
 
-    frame.render_widget(send_block.clone(), send);
+    frame.render_widget(connect_block.clone(), connect);
 
-    let send_inner = send_block.inner(send);
+    let connect_inner = connect_block.inner(connect);
 
     frame.render_widget(
-        Paragraph::new("Send a file")
+        Paragraph::new("Connect")
             .style(text_style)
             .alignment(Alignment::Center),
-        send_inner,
+        connect_inner,
     );
 
     if ui_state.submenu_hovered == Some(0) {
@@ -87,73 +106,32 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
             Paragraph::new("»")
                 .style(text_style)
                 .alignment(Alignment::Left),
-            send_inner,
+            connect_inner,
         );
 
         frame.render_widget(
             Paragraph::new("«")
                 .style(text_style)
                 .alignment(Alignment::Right),
-            send_inner,
+            connect_inner,
         );
     }
 
     frame.render_widget(
-        Paragraph::new("Send a file to another device")
-            .style(description_style)
-            .alignment(Alignment::Center),
-        send_description,
-    );
-
-    // Receive
-    let receive_block = Block::bordered()
-        .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(1) {
-            Style::default()
-                .fg(colors.selected)
-                .add_modifier(Modifier::BOLD)
+        Paragraph::new(if ui_state.input_mode == Some(InputMode::PrivateChat) {
+            "Enter to connect and Esc to cancel"
         } else {
-            border_style
-        });
-
-    frame.render_widget(receive_block.clone(), receive);
-
-    let receive_inner = receive_block.inner(receive);
-
-    frame.render_widget(
-        Paragraph::new("Receive file")
-            .style(text_style)
-            .alignment(Alignment::Center),
-        receive_inner,
-    );
-
-    if ui_state.submenu_hovered == Some(1) {
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            receive_inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            receive_inner,
-        );
-    }
-
-    frame.render_widget(
-        Paragraph::new("Receive a file from another device")
-            .style(description_style)
-            .alignment(Alignment::Center),
-        receive_description,
+            "Enter the IP address you wanna start a private chat with"
+        })
+        .style(description_style)
+        .alignment(Alignment::Center),
+        connect_description,
     );
 
     // Back
     let back_block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(2) {
+        .border_style(if ui_state.submenu_hovered == Some(1) {
             Style::default()
                 .fg(colors.selected)
                 .add_modifier(Modifier::BOLD)
@@ -172,7 +150,7 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
         back_inner,
     );
 
-    if ui_state.submenu_hovered == Some(2) {
+    if ui_state.submenu_hovered == Some(1) {
         frame.render_widget(
             Paragraph::new("»")
                 .style(text_style)
@@ -194,9 +172,17 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
             .alignment(Alignment::Center),
         back_description,
     );
+
+    frame.render_widget(
+        Paragraph::new("You cant go back after selecting Connect")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        warning,
+    );
 }
+
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/banners/file_transfer.txt");
+    let banner = include_str!("../../../assets/banners/private_chat.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

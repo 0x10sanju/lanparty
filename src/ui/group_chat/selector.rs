@@ -119,7 +119,7 @@ pub fn draw_group_chat_selector(
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../../../assets/banners/host_selector.txt");
+    let banner = include_str!("../../../assets/banners/host_selector.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

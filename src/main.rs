@@ -24,8 +24,8 @@ use crate::{
     ui::{
         border,
         chat::{
-            direct::direct_chat,
-            group::{gc_client, gc_host, gc_selector},
+            direct::chat,
+            group::{client, host, selector},
         },
         error_page, file_transfer_menu, group_chat_menu, home, private_chat_menu, profile_menu,
         themes_menu,
@@ -99,20 +99,20 @@ fn main() {
                 && let Some(mode) = ui_state.in_chat
             {
                 match mode {
-                    InChat::Private => direct_chat::draw_host(frame, inner),
+                    InChat::Private => chat::draw_host(frame, inner),
                     InChat::Group => {
                         if let Some(mode) = ui_state.gc_mode {
                             match mode {
                                 GroupChatMode::Client => {
                                     if !gc_client_state.host_decided {
-                                        gc_selector::draw_group_chat_selector(
+                                        selector::draw_group_chat_selector(
                                             frame,
                                             inner,
                                             &ui_state,
                                             &gc_client_state,
                                         );
                                     } else {
-                                        gc_client::draw_client(
+                                        client::draw_client(
                                             frame,
                                             inner,
                                             &mut ui_state,
@@ -121,7 +121,7 @@ fn main() {
                                     }
                                 }
                                 GroupChatMode::Host => {
-                                    gc_host::draw_host(frame, inner, &mut ui_state, &gc_host_state)
+                                    host::draw_host(frame, inner, &mut ui_state, &gc_host_state)
                                 }
                             }
                         }
