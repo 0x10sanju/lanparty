@@ -8,7 +8,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui::UiState;
 
 pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: &std::io::Error) {
     let colors = ui_state.theme.colors();

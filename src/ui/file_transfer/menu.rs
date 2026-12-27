@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui::UiState;
 
 pub const FILE_TRANSFER_OPTIONS_MAX_INDEX: usize = 2;
 

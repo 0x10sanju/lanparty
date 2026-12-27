@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     services::system,
-    states::group_chat_state::{Message, Packet},
+    states::group_chat::{Message, Packet},
 };
 
 const DISCOVERY_PACKET: &str = "LANPARTY";

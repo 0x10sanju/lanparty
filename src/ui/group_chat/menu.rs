@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui::UiState;
 
 pub const GROUP_CHAT_MODES_MAX_INDEX: usize = 2;
 

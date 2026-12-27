@@ -11,7 +11,7 @@ A terminal chat application for LANs.
       <sub><b>Home menu</b></sub>
     </td>
     <td align="center">
-      <img src="assets/screenshots/screenshot.private_chat.png" width="400"/><br/>
+      <img src="assets/screenshots/screenshot.direct_chat.png" width="400"/><br/>
       <sub><b>Private chat</b></sub>
     </td>
   </tr>
