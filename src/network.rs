@@ -1,3 +1,4 @@
-pub mod network;
+pub mod info;
 pub mod connection;
-pub mod udp;
+pub mod discovery;
+pub mod protocol;
