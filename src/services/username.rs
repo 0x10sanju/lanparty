@@ -1,8 +1,11 @@
 pub fn default_username() -> String {
-    loop {
-        let name = petname::petname(2, "-").unwrap_or_else(|| "goofball".to_string());
-        if name.len() <= 10 {
+    for _ in 1..=20 {
+        if let Some(name) = petname::petname(2, "-")
+            && name.len() <= 15
+        {
             return name;
         }
     }
+
+    return "goofball".to_string();
 }
