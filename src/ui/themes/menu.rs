@@ -5,45 +5,48 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::{InputMode, UiState};
+use crate::states::ui::UiState;
 
-pub const PROFILE_OPTIONS_MAX_INDEX: usize = 1;
+pub const THEME_OPTIONS_MAX_INDEX: usize = 2;
 
-pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
+pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
     let colors = ui_state.theme.colors();
 
     let [_, title, _, options, _] = Layout::vertical([
         Constraint::Percentage(10),
         Constraint::Percentage(20),
-        Constraint::Percentage(3),
+        Constraint::Percentage(5),
         Constraint::Percentage(50),
         Constraint::Percentage(10),
     ])
-    .areas(area);
+    .areas(inner);
 
     draw_banner(frame, title, ui_state);
 
-    let [info_area, change_area, back_area] = Layout::vertical([
+    let [dark_area, light_area, back_area] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(4),
-        Constraint::Length(4),
+        Constraint::Length(5),
+        Constraint::Length(5),
     ])
     .spacing(1)
     .areas(options);
 
-    let [info] = Layout::horizontal([Constraint::Length(40)])
-        .flex(Flex::Center)
-        .areas(info_area);
+    let [dark, dark_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(dark_area);
 
-    let [change_username, change_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(change_area);
+    let [light, light_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(light_area);
 
     let [back, back_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(back_area);
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(back_area);
 
-    let [change_username] = Layout::horizontal([Constraint::Length(22)])
+    let [dark] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
-        .areas(change_username);
+        .areas(dark);
+
+    let [light] = Layout::horizontal([Constraint::Length(22)])
+        .flex(Flex::Center)
+        .areas(light);
 
     let [back] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
@@ -57,36 +60,8 @@ pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
 
     let border_style = Style::default().fg(colors.accent);
 
-    // Profile
-    let info_block = Block::bordered()
-        .border_type(BorderType::Double)
-        .border_style(border_style);
-
-    frame.render_widget(info_block.clone(), info);
-
-    let info_inner = info_block.inner(info);
-
-    if ui_state.input_mode == Some(InputMode::ChangeUsername) {
-        frame.render_widget(
-            Paragraph::new(ui_state.username.as_str())
-                .style(text_style)
-                .alignment(Alignment::Center),
-            info_inner,
-        );
-    } else {
-        frame.render_widget(
-            Paragraph::new(format!(
-                "Username: {}\n\nLocal IP: {}",
-                ui_state.username, ui_state.local_ip
-            ))
-            .style(text_style)
-            .alignment(Alignment::Center),
-            info_inner,
-        );
-    }
-
-    // Change username
-    let change_block = Block::bordered()
+    // Dark
+    let dark_block = Block::bordered()
         .border_type(BorderType::Double)
         .border_style(if ui_state.submenu_hovered == Some(0) {
             Style::default()
@@ -96,15 +71,15 @@ pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
             border_style
         });
 
-    frame.render_widget(change_block.clone(), change_username);
+    frame.render_widget(dark_block.clone(), dark);
 
-    let change_inner = change_block.inner(change_username);
+    let dark_inner = dark_block.inner(dark);
 
     frame.render_widget(
-        Paragraph::new("Change username")
+        Paragraph::new("Dark")
             .style(text_style)
             .alignment(Alignment::Center),
-        change_inner,
+        dark_inner,
     );
 
     if ui_state.submenu_hovered == Some(0) {
@@ -112,32 +87,73 @@ pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
             Paragraph::new("»")
                 .style(text_style)
                 .alignment(Alignment::Left),
-            change_inner,
+            dark_inner,
         );
 
         frame.render_widget(
             Paragraph::new("«")
                 .style(text_style)
                 .alignment(Alignment::Right),
-            change_inner,
+            dark_inner,
         );
     }
 
     frame.render_widget(
-        Paragraph::new(if ui_state.input_mode == Some(InputMode::ChangeUsername) {
-            "Enter to confirm and Esc to cancel"
+        Paragraph::new("Default theme")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        dark_description,
+    );
+
+    // Light
+    let light_block = Block::bordered()
+        .border_type(BorderType::Double)
+        .border_style(if ui_state.submenu_hovered == Some(1) {
+            Style::default()
+                .fg(colors.selected)
+                .add_modifier(Modifier::BOLD)
         } else {
-            "Requires atleast 3 characters"
-        })
-        .style(description_style)
-        .alignment(Alignment::Center),
-        change_description,
+            border_style
+        });
+
+    frame.render_widget(light_block.clone(), light);
+
+    let light_inner = light_block.inner(light);
+
+    frame.render_widget(
+        Paragraph::new("Light")
+            .style(text_style)
+            .alignment(Alignment::Center),
+        light_inner,
+    );
+
+    if ui_state.submenu_hovered == Some(1) {
+        frame.render_widget(
+            Paragraph::new("»")
+                .style(text_style)
+                .alignment(Alignment::Left),
+            light_inner,
+        );
+
+        frame.render_widget(
+            Paragraph::new("«")
+                .style(text_style)
+                .alignment(Alignment::Right),
+            light_inner,
+        );
+    }
+
+    frame.render_widget(
+        Paragraph::new("I dont recommend this")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        light_description,
     );
 
     // Back
     let back_block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(1) {
+        .border_style(if ui_state.submenu_hovered == Some(2) {
             Style::default()
                 .fg(colors.selected)
                 .add_modifier(Modifier::BOLD)
@@ -156,7 +172,7 @@ pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
         back_inner,
     );
 
-    if ui_state.submenu_hovered == Some(1) {
+    if ui_state.submenu_hovered == Some(2) {
         frame.render_widget(
             Paragraph::new("»")
                 .style(text_style)
@@ -181,7 +197,7 @@ pub fn draw_profile_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/profile_banner.txt");
+    let banner = include_str!("../../../assets/banners/themes.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

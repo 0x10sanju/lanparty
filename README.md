@@ -7,21 +7,21 @@ A terminal chat application for LANs.
 <table>
   <tr>
     <td align="center">
-      <img src="assets/screenshots/screenshot.homescreen.png" width="400"/><br/>
+      <img src="assets/screenshots/homescreen.png" width="400"/><br/>
       <sub><b>Home menu</b></sub>
     </td>
     <td align="center">
-      <img src="assets/screenshots/screenshot.private_chat.png" width="400"/><br/>
+      <img src="assets/screenshots/direct_chat.png" width="400"/><br/>
       <sub><b>Private chat</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="assets/screenshots/screenshot.group_chat.png" width="400"/><br/>
+      <img src="assets/screenshots/group_chat.png" width="400"/><br/>
       <sub><b>Group chat</b></sub>
     </td>
     <td align="center">
-      <img src="assets/screenshots/screenshot.file_transfer.png" width="400"/><br/>
+      <img src="assets/screenshots/file_transfer.png" width="400"/><br/>
       <sub><b>File transfer</b></sub>
     </td>
   </tr>

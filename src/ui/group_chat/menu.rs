@@ -5,16 +5,17 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::{InputMode, UiState};
-pub const PRIVATE_CHAT_MODES_MAX_INDEX: usize = 1;
+use crate::states::ui::UiState;
 
-pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
+pub const GROUP_CHAT_MODES_MAX_INDEX: usize = 2;
+
+pub fn draw_group_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
     let colors = ui_state.theme.colors();
 
     let [_, title, _, options, _, warning] = Layout::vertical([
         Constraint::Percentage(10),
         Constraint::Percentage(20),
-        Constraint::Percentage(3),
+        Constraint::Percentage(5),
         Constraint::Percentage(50),
         Constraint::Percentage(5),
         Constraint::Percentage(10),
@@ -23,27 +24,30 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
 
     draw_banner(frame, title, ui_state);
 
-    let [info_area, connect_area, back_area] = Layout::vertical([
+    let [client_area, host_area, back_area] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(4),
-        Constraint::Length(4),
+        Constraint::Length(5),
+        Constraint::Length(5),
     ])
     .spacing(1)
     .areas(options);
 
-    let [info] = Layout::horizontal([Constraint::Length(40)])
-        .flex(Flex::Center)
-        .areas(info_area);
+    let [client, client_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(client_area);
 
-    let [connect, connect_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(connect_area);
+    let [host, host_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(host_area);
 
     let [back, back_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(back_area);
+        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(back_area);
 
-    let [connect] = Layout::horizontal([Constraint::Length(22)])
+    let [client] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
-        .areas(connect);
+        .areas(client);
+
+    let [host] = Layout::horizontal([Constraint::Length(22)])
+        .flex(Flex::Center)
+        .areas(host);
 
     let [back] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
@@ -57,30 +61,8 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
 
     let border_style = Style::default().fg(colors.accent);
 
-    // IP address
-    let info_block = Block::bordered()
-        .border_type(BorderType::Double)
-        .border_style(border_style);
-
-    frame.render_widget(info_block.clone(), info);
-
-    let info_inner = info_block.inner(info);
-
-    let ip_display = if ui_state.input_mode == Some(InputMode::PrivateChat) {
-        ui_state.input.clone()
-    } else {
-        format!("Your IP: {}", ui_state.local_ip)
-    };
-
-    frame.render_widget(
-        Paragraph::new(ip_display)
-            .style(text_style)
-            .alignment(Alignment::Center),
-        info_inner,
-    );
-
-    // Connect
-    let connect_block = Block::bordered()
+    // Client
+    let client_block = Block::bordered()
         .border_type(BorderType::Double)
         .border_style(if ui_state.submenu_hovered == Some(0) {
             Style::default()
@@ -90,15 +72,15 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
             border_style
         });
 
-    frame.render_widget(connect_block.clone(), connect);
+    frame.render_widget(client_block.clone(), client);
 
-    let connect_inner = connect_block.inner(connect);
+    let client_inner = client_block.inner(client);
 
     frame.render_widget(
-        Paragraph::new("Connect")
+        Paragraph::new("Client")
             .style(text_style)
             .alignment(Alignment::Center),
-        connect_inner,
+        client_inner,
     );
 
     if ui_state.submenu_hovered == Some(0) {
@@ -106,32 +88,73 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
             Paragraph::new("»")
                 .style(text_style)
                 .alignment(Alignment::Left),
-            connect_inner,
+            client_inner,
         );
 
         frame.render_widget(
             Paragraph::new("«")
                 .style(text_style)
                 .alignment(Alignment::Right),
-            connect_inner,
+            client_inner,
         );
     }
 
     frame.render_widget(
-        Paragraph::new(if ui_state.input_mode == Some(InputMode::PrivateChat) {
-            "Enter to connect and Esc to cancel"
+        Paragraph::new("Join an existing group chat")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        client_description,
+    );
+
+    // Host
+    let host_block = Block::bordered()
+        .border_type(BorderType::Double)
+        .border_style(if ui_state.submenu_hovered == Some(1) {
+            Style::default()
+                .fg(colors.selected)
+                .add_modifier(Modifier::BOLD)
         } else {
-            "Enter the IP address you wanna start a private chat with"
-        })
-        .style(description_style)
-        .alignment(Alignment::Center),
-        connect_description,
+            border_style
+        });
+
+    frame.render_widget(host_block.clone(), host);
+
+    let host_inner = host_block.inner(host);
+
+    frame.render_widget(
+        Paragraph::new("Host")
+            .style(text_style)
+            .alignment(Alignment::Center),
+        host_inner,
+    );
+
+    if ui_state.submenu_hovered == Some(1) {
+        frame.render_widget(
+            Paragraph::new("»")
+                .style(text_style)
+                .alignment(Alignment::Left),
+            host_inner,
+        );
+
+        frame.render_widget(
+            Paragraph::new("«")
+                .style(text_style)
+                .alignment(Alignment::Right),
+            host_inner,
+        );
+    }
+
+    frame.render_widget(
+        Paragraph::new("Create a new group chat for others to join")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        host_description,
     );
 
     // Back
     let back_block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(1) {
+        .border_style(if ui_state.submenu_hovered == Some(2) {
             Style::default()
                 .fg(colors.selected)
                 .add_modifier(Modifier::BOLD)
@@ -150,7 +173,7 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
         back_inner,
     );
 
-    if ui_state.submenu_hovered == Some(1) {
+    if ui_state.submenu_hovered == Some(2) {
         frame.render_widget(
             Paragraph::new("»")
                 .style(text_style)
@@ -174,7 +197,7 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
     );
 
     frame.render_widget(
-        Paragraph::new("You cant go back after selecting Connect")
+        Paragraph::new("You cant go back after selecting a chat mode")
             .style(description_style)
             .alignment(Alignment::Center),
         warning,
@@ -182,7 +205,7 @@ pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &Ui
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/private_chat_banner.txt");
+    let banner = include_str!("../../../assets/banners/group_chat.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

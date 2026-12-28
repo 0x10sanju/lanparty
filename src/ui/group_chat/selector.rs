@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::{group_chat_state::GroupChatClientState, ui_state::UiState};
+use crate::states::{group_chat::GroupChatClientState, ui::UiState};
 
 pub fn draw_group_chat_selector(
     frame: &mut Frame,
@@ -119,7 +119,7 @@ pub fn draw_group_chat_selector(
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/host_selector_banner.txt");
+    let banner = include_str!("../../../assets/banners/host_selector.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

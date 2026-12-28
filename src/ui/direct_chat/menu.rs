@@ -5,48 +5,45 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui::{InputMode, UiState};
+pub const PRIVATE_CHAT_MODES_MAX_INDEX: usize = 1;
 
-pub const THEME_OPTIONS_MAX_INDEX: usize = 2;
-
-pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
+pub fn draw_private_chat_modes_menu(frame: &mut Frame, area: Rect, ui_state: &UiState) {
     let colors = ui_state.theme.colors();
 
-    let [_, title, _, options, _] = Layout::vertical([
+    let [_, title, _, options, _, warning] = Layout::vertical([
         Constraint::Percentage(10),
         Constraint::Percentage(20),
-        Constraint::Percentage(5),
+        Constraint::Percentage(3),
         Constraint::Percentage(50),
+        Constraint::Percentage(5),
         Constraint::Percentage(10),
     ])
-    .areas(inner);
+    .areas(area);
 
     draw_banner(frame, title, ui_state);
 
-    let [dark_area, light_area, back_area] = Layout::vertical([
+    let [info_area, connect_area, back_area] = Layout::vertical([
         Constraint::Length(5),
-        Constraint::Length(5),
-        Constraint::Length(5),
+        Constraint::Length(4),
+        Constraint::Length(4),
     ])
     .spacing(1)
     .areas(options);
 
-    let [dark, dark_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(dark_area);
+    let [info] = Layout::horizontal([Constraint::Length(40)])
+        .flex(Flex::Center)
+        .areas(info_area);
 
-    let [light, light_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(light_area);
+    let [connect, connect_description] =
+        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(connect_area);
 
     let [back, back_description] =
-        Layout::vertical([Constraint::Length(3), Constraint::Length(2)]).areas(back_area);
+        Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(back_area);
 
-    let [dark] = Layout::horizontal([Constraint::Length(22)])
+    let [connect] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
-        .areas(dark);
-
-    let [light] = Layout::horizontal([Constraint::Length(22)])
-        .flex(Flex::Center)
-        .areas(light);
+        .areas(connect);
 
     let [back] = Layout::horizontal([Constraint::Length(22)])
         .flex(Flex::Center)
@@ -60,8 +57,30 @@ pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
 
     let border_style = Style::default().fg(colors.accent);
 
-    // Dark
-    let dark_block = Block::bordered()
+    // IP address
+    let info_block = Block::bordered()
+        .border_type(BorderType::Double)
+        .border_style(border_style);
+
+    frame.render_widget(info_block.clone(), info);
+
+    let info_inner = info_block.inner(info);
+
+    let ip_display = if ui_state.input_mode == Some(InputMode::PrivateChat) {
+        ui_state.input.clone()
+    } else {
+        format!("Your IP: {}", ui_state.local_ip)
+    };
+
+    frame.render_widget(
+        Paragraph::new(ip_display)
+            .style(text_style)
+            .alignment(Alignment::Center),
+        info_inner,
+    );
+
+    // Connect
+    let connect_block = Block::bordered()
         .border_type(BorderType::Double)
         .border_style(if ui_state.submenu_hovered == Some(0) {
             Style::default()
@@ -71,15 +90,15 @@ pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
             border_style
         });
 
-    frame.render_widget(dark_block.clone(), dark);
+    frame.render_widget(connect_block.clone(), connect);
 
-    let dark_inner = dark_block.inner(dark);
+    let connect_inner = connect_block.inner(connect);
 
     frame.render_widget(
-        Paragraph::new("Dark")
+        Paragraph::new("Connect")
             .style(text_style)
             .alignment(Alignment::Center),
-        dark_inner,
+        connect_inner,
     );
 
     if ui_state.submenu_hovered == Some(0) {
@@ -87,73 +106,32 @@ pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
             Paragraph::new("»")
                 .style(text_style)
                 .alignment(Alignment::Left),
-            dark_inner,
+            connect_inner,
         );
 
         frame.render_widget(
             Paragraph::new("«")
                 .style(text_style)
                 .alignment(Alignment::Right),
-            dark_inner,
+            connect_inner,
         );
     }
 
     frame.render_widget(
-        Paragraph::new("Default theme")
-            .style(description_style)
-            .alignment(Alignment::Center),
-        dark_description,
-    );
-
-    // Light
-    let light_block = Block::bordered()
-        .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(1) {
-            Style::default()
-                .fg(colors.selected)
-                .add_modifier(Modifier::BOLD)
+        Paragraph::new(if ui_state.input_mode == Some(InputMode::PrivateChat) {
+            "Enter to connect and Esc to cancel"
         } else {
-            border_style
-        });
-
-    frame.render_widget(light_block.clone(), light);
-
-    let light_inner = light_block.inner(light);
-
-    frame.render_widget(
-        Paragraph::new("Light")
-            .style(text_style)
-            .alignment(Alignment::Center),
-        light_inner,
-    );
-
-    if ui_state.submenu_hovered == Some(1) {
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            light_inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            light_inner,
-        );
-    }
-
-    frame.render_widget(
-        Paragraph::new("I dont recommend this")
-            .style(description_style)
-            .alignment(Alignment::Center),
-        light_description,
+            "Enter the IP address you wanna start a private chat with"
+        })
+        .style(description_style)
+        .alignment(Alignment::Center),
+        connect_description,
     );
 
     // Back
     let back_block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(if ui_state.submenu_hovered == Some(2) {
+        .border_style(if ui_state.submenu_hovered == Some(1) {
             Style::default()
                 .fg(colors.selected)
                 .add_modifier(Modifier::BOLD)
@@ -172,7 +150,7 @@ pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
         back_inner,
     );
 
-    if ui_state.submenu_hovered == Some(2) {
+    if ui_state.submenu_hovered == Some(1) {
         frame.render_widget(
             Paragraph::new("»")
                 .style(text_style)
@@ -194,10 +172,17 @@ pub fn draw_themes_menu(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
             .alignment(Alignment::Center),
         back_description,
     );
+
+    frame.render_widget(
+        Paragraph::new("You cant go back after selecting Connect")
+            .style(description_style)
+            .alignment(Alignment::Center),
+        warning,
+    );
 }
 
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/themes_banner.txt");
+    let banner = include_str!("../../../assets/banners/direct_chat.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner

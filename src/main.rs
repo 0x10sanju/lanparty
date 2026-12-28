@@ -17,16 +17,21 @@ use crate::{
         system,
     },
     states::{
-        group_chat_state::{self, Message, Packet, User},
-        private_chat_state::PrivateChatState,
-        ui_state::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
+        direct_chat::PrivateChatState,
+        group_chat::{self, Message, Packet, User},
+        ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
     },
     ui::{
         border,
-        chat::{gc_client, gc_host, private_chat},
-        error_page, file_transfer_menu, gc_selector, group_chat_menu, home, private_chat_menu,
-        profile_menu, themes_menu,
+        direct_chat::{chat as dc_chat, menu as dc_menu},
+        error_page,
+        file_transfer::menu as ft_menu,
+        group_chat::{client, host, menu as gc_menu, selector},
+        home,
+        profile::menu as profile_menu,
+        themes::menu as themes_menu,
     },
+    // ui::{border, direct_chat, error_page, file_transfer, group_chat, home, profile}, (LATER)
 };
 
 mod services;
@@ -49,8 +54,8 @@ fn main() {
     // States
     let mut ui_state = UiState::new();
     let mut private_chat_state = PrivateChatState::new();
-    let mut gc_host_state = group_chat_state::GroupChatHostState::new();
-    let mut gc_client_state = group_chat_state::GroupChatClientState::new();
+    let mut gc_host_state = group_chat::GroupChatHostState::new();
+    let mut gc_client_state = group_chat::GroupChatClientState::new();
 
     // Init changes for states
     if let Some(ip) = system::get_local_ip() {
@@ -85,9 +90,9 @@ fn main() {
                 && let Some(n) = ui_state.home_hovered
             {
                 match n {
-                    0 => private_chat_menu::draw_private_chat_modes_menu(frame, inner, &ui_state),
-                    1 => group_chat_menu::draw_group_chat_modes_menu(frame, inner, &ui_state),
-                    2 => file_transfer_menu::draw_file_transfer_menu(frame, inner, &ui_state),
+                    0 => dc_menu::draw_private_chat_modes_menu(frame, inner, &ui_state),
+                    1 => gc_menu::draw_group_chat_modes_menu(frame, inner, &ui_state),
+                    2 => ft_menu::draw_file_transfer_menu(frame, inner, &ui_state),
                     3 => profile_menu::draw_profile_menu(frame, inner, &ui_state),
                     4 => themes_menu::draw_themes_menu(frame, inner, &ui_state),
                     _ => {}
@@ -96,20 +101,20 @@ fn main() {
                 && let Some(mode) = ui_state.in_chat
             {
                 match mode {
-                    InChat::Private => private_chat::draw_host(frame, inner),
+                    InChat::Private => dc_chat::draw_host(frame, inner),
                     InChat::Group => {
                         if let Some(mode) = ui_state.gc_mode {
                             match mode {
                                 GroupChatMode::Client => {
                                     if !gc_client_state.host_decided {
-                                        gc_selector::draw_group_chat_selector(
+                                        selector::draw_group_chat_selector(
                                             frame,
                                             inner,
                                             &ui_state,
                                             &gc_client_state,
                                         );
                                     } else {
-                                        gc_client::draw_client(
+                                        client::draw_client(
                                             frame,
                                             inner,
                                             &mut ui_state,
@@ -118,7 +123,7 @@ fn main() {
                                     }
                                 }
                                 GroupChatMode::Host => {
-                                    gc_host::draw_host(frame, inner, &mut ui_state, &gc_host_state)
+                                    host::draw_host(frame, inner, &mut ui_state, &gc_host_state)
                                 }
                             }
                         }
@@ -255,21 +260,21 @@ fn main() {
                 KeyCode::Down if ui_state.input_mode.is_none() => match ui_state.home_state {
                     HomeOptions::PrivateChat => {
                         if let Some(n) = ui_state.submenu_hovered
-                            && n < private_chat_menu::PRIVATE_CHAT_MODES_MAX_INDEX
+                            && n < dc_menu::PRIVATE_CHAT_MODES_MAX_INDEX
                         {
                             ui_state.submenu_hovered = Some(n + 1);
                         }
                     }
                     HomeOptions::GroupChat => {
                         if let Some(n) = ui_state.submenu_hovered
-                            && n < group_chat_menu::GROUP_CHAT_MODES_MAX_INDEX
+                            && n < gc_menu::GROUP_CHAT_MODES_MAX_INDEX
                         {
                             ui_state.submenu_hovered = Some(n + 1);
                         }
                     }
                     HomeOptions::FileTransfer => {
                         if let Some(n) = ui_state.submenu_hovered
-                            && n < file_transfer_menu::FILE_TRANSFER_OPTIONS_MAX_INDEX
+                            && n < ft_menu::FILE_TRANSFER_OPTIONS_MAX_INDEX
                         {
                             ui_state.submenu_hovered = Some(n + 1);
                         }

@@ -1,10 +1,8 @@
 pub mod border;
-pub mod chat;
+pub mod direct_chat;
 pub mod error_page;
-pub mod file_transfer_menu;
-pub mod gc_selector;
-pub mod group_chat_menu;
+pub mod file_transfer;
+pub mod group_chat;
 pub mod home;
-pub mod private_chat_menu;
-pub mod profile_menu;
-pub mod themes_menu;
+pub mod profile;
+pub mod themes;

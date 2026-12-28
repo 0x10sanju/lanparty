@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::states::ui_state::UiState;
+use crate::states::ui::UiState;
 
 pub const FILE_TRANSFER_OPTIONS_MAX_INDEX: usize = 2;
 
@@ -196,7 +196,7 @@ pub fn draw_file_transfer_menu(frame: &mut Frame, area: Rect, ui_state: &UiState
     );
 }
 fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/file_transfer_banner.txt");
+    let banner = include_str!("../../../assets/banners/file_transfer.txt");
     let colors = ui_state.theme.colors();
 
     let banner_width = banner
