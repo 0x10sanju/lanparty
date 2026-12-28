@@ -245,7 +245,10 @@ pub async fn join(
         tokio::select! {
             frame = connection.next() => {
                 let Some(frame) = frame else { bail!("Host closed the chat") };
-                events.send(decode(&frame?)?).await?;
+                let bytes = frame?;
+                if let Ok(packet) = decode::<HostPacket>(&bytes) {
+                    events.send(packet).await?;
+                }
             }
             text = outgoing.recv() => {
                 let Some(text) = text else { return Ok(()) };

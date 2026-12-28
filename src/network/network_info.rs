@@ -2,6 +2,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
 use color_eyre::{Result, eyre::eyre};
 
+#[derive(Clone)]
 pub struct NetworkInfo {
     pub local_ipv4: Ipv4Addr,
     pub broadcast: Ipv4Addr,

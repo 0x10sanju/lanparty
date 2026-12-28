@@ -1,16 +1,17 @@
-use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, net::IpAddr};
+use std::{collections::HashMap, net::Ipv4Addr};
+
+use crate::network::protocol::{HostPacket, User};
 
 pub struct GroupChatHostState {
-    pub users: HashMap<IpAddr, User>,
-    pub messages: Vec<Message>,
+    pub users: Vec<User>,
+    pub messages: Vec<ChatMessage>,
     pub ran_once: bool,
 }
 
 impl GroupChatHostState {
     pub fn new() -> Self {
         Self {
-            users: HashMap::new(),
+            users: Vec::new(),
             messages: Vec::new(),
             ran_once: false,
         }
@@ -18,11 +19,11 @@ impl GroupChatHostState {
 }
 
 pub struct GroupChatClientState {
-    pub users: HashMap<IpAddr, User>,
-    pub messages: Vec<Message>,
-    pub discovered_hosts: HashMap<IpAddr, String>,
+    pub users: Vec<User>,
+    pub messages: Vec<ChatMessage>,
+    pub discovered_hosts: HashMap<Ipv4Addr, String>,
     pub host_decided: bool,
-    pub host_ip: Option<IpAddr>,
+    pub host_ip: Option<Ipv4Addr>,
     pub ran_once: bool,
     pub connected: bool,
 }
@@ -30,7 +31,7 @@ pub struct GroupChatClientState {
 impl GroupChatClientState {
     pub fn new() -> Self {
         Self {
-            users: HashMap::new(),
+            users: Vec::new(),
             messages: Vec::new(),
             discovered_hosts: HashMap::new(),
             host_decided: false,
@@ -41,22 +42,28 @@ impl GroupChatClientState {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub struct Message {
-    pub sender: IpAddr,
+#[derive(Clone)]
+pub struct ChatMessage {
+    pub sender: Ipv4Addr,
     pub message: String,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub struct User {
-    pub username: String,
-    pub online: bool,
+pub fn apply_host_packet_to_client(state: &mut GroupChatClientState, packet: HostPacket) {
+    match packet {
+        HostPacket::UserList(users) => state.users = users,
+        HostPacket::Message { from, text } => state.messages.push(ChatMessage {
+            sender: from,
+            message: text,
+        }),
+    }
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub enum Packet {
-    UserConnected { ip: IpAddr, username: String },
-    UserDisconnected(IpAddr),
-    Message(Message),
-    UserList(HashMap<IpAddr, User>),
+pub fn apply_host_packet_to_host(state: &mut GroupChatHostState, packet: HostPacket) {
+    match packet {
+        HostPacket::UserList(users) => state.users = users,
+        HostPacket::Message { from, text } => state.messages.push(ChatMessage {
+            sender: from,
+            message: text,
+        }),
+    }
 }

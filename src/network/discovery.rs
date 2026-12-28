@@ -12,7 +12,7 @@ use tokio::{net::UdpSocket, time::interval};
 
 use crate::{
     network::{
-        info::NetworkInfo,
+        network_info::NetworkInfo,
         protocol::{DISCOVERY_PACKET, MAX_BEACON_PACKET_SIZE, PORT},
     },
     system::username::MAX_USERNAME_LEN,

@@ -9,7 +9,7 @@ use ratatui::{
 };
 
 use crate::{
-    network::info::primary_ipv4,
+    network::network_info::primary_ipv4,
     state::{
         direct_chat::PrivateChatState,
         group_chat::{self, Message, Packet, User},
