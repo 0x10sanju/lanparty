@@ -1,6 +1,6 @@
 [package]
 name = "lanparty"
-version = "0.2.19"
+version = "0.2.20"
 edition = "2024"
 description = "LAN communication"
 license = "GPL-3.0"
@@ -12,3 +12,4 @@ petname = "3.1.0"
 ratatui = "0.30.2"
 serde = { version = "1.0.229", features = ["derive"] }
 bincode = { version = "2.0.0", features = ["serde"] }
+color-eyre = "0.6.5"

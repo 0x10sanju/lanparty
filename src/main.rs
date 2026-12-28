@@ -9,14 +9,14 @@ use ratatui::{
 };
 
 use crate::{
-    services::{
+    service::{
         network::{
             accept_connections, create_connection, receive_udp_packets_from_broadcast,
             send_udp_packets_to_broadcast,
         },
         system,
     },
-    states::{
+    state::{
         direct_chat::PrivateChatState,
         group_chat::{self, Message, Packet, User},
         ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
@@ -34,15 +34,16 @@ use crate::{
     // ui::{border, direct_chat, error_page, file_transfer, group_chat, home, profile}, (LATER)
 };
 
-mod services;
-mod states;
+mod network;
+mod service;
+mod state;
 pub mod themes;
 mod ui;
 
 fn main() {
-    if !services::system::ip_command_exists() {
+    if !service::system::ip_command_exists() {
         println!("\"ip\" command not found");
-        if let Some(command) = services::system::command_to_install_ip() {
+        if let Some(command) = service::system::command_to_install_ip() {
             println!("Install it with: {command}");
         }
 

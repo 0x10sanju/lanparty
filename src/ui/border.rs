@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType},
 };
 
-use crate::states::ui::UiState;
+use crate::state::ui::UiState;
 
 pub fn draw_border(frame: &mut Frame, ui_state: &UiState) -> Rect {
     let colors = ui_state.theme.colors();

@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph, Wrap},
 };
 
-use crate::states::{group_chat::GroupChatClientState, ui::UiState};
+use crate::state::{group_chat::GroupChatClientState, ui::UiState};
 
 pub fn draw_client(
     frame: &mut Frame,
