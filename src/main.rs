@@ -9,17 +9,17 @@ use ratatui::{
 };
 
 use crate::{
-    service::{
+    state::{
+        direct_chat::PrivateChatState,
+        group_chat::{self, Message, Packet, User},
+        ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
+    },
+    system::{
         network::{
             accept_connections, create_connection, receive_udp_packets_from_broadcast,
             send_udp_packets_to_broadcast,
         },
         system,
-    },
-    state::{
-        direct_chat::PrivateChatState,
-        group_chat::{self, Message, Packet, User},
-        ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
     },
     ui::{
         border,
@@ -35,20 +35,20 @@ use crate::{
 };
 
 mod network;
-mod service;
 mod state;
+mod system;
 pub mod themes;
 mod ui;
 
 fn main() {
-    if !service::system::ip_command_exists() {
-        println!("\"ip\" command not found");
-        if let Some(command) = service::system::command_to_install_ip() {
-            println!("Install it with: {command}");
-        }
+    // if !system::system::ip_command_exists() {
+    //     println!("\"ip\" command not found");
+    //     if let Some(command) = system::system::command_to_install_ip() {
+    //         println!("Install it with: {command}");
+    //     }
 
-        return;
-    }
+    //     return;
+    // }
 
     let mut terminal = ratatui::init();
 
