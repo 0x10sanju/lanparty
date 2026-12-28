@@ -1,16 +1,18 @@
 use std::io::ErrorKind;
 
+use color_eyre::eyre::Report;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Flex, Layout, Margin, Rect},
     style::{Modifier, Style},
+    symbols::border as border_symbols,
     text::{Line, Text},
     widgets::{Block, BorderType, Paragraph},
 };
 
 use crate::state::ui::UiState;
 
-pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: &std::io::Error) {
+pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: &Report) {
     let colors = ui_state.theme.colors();
 
     let area = inner.inner(Margin {
@@ -21,30 +23,40 @@ pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: 
     frame.render_widget(
         Block::bordered()
             .border_type(BorderType::Double)
+            .border_set(border_symbols::DOUBLE)
             .border_style(Style::default().fg(colors.accent)),
         area,
     );
 
-    let error = match err.kind() {
-        ErrorKind::AddrInUse => {
-            "Port 55555 is already in use. Run \"lsof -i :55555\" to find whats using the port"
+    let io_kind = err
+        .downcast_ref::<std::io::Error>()
+        .map(std::io::Error::kind)
+        .or_else(|| {
+            err.root_cause()
+                .downcast_ref::<std::io::Error>()
+                .map(std::io::Error::kind)
+        });
+
+    let error = match io_kind {
+        Some(ErrorKind::AddrInUse) => {
+            "Port 55555 is already in use. Run \"lsof -i :55555\" to find what's using the port"
                 .to_string()
         }
-        ErrorKind::PermissionDenied => "Permission denied".to_string(),
-        ErrorKind::AddrNotAvailable => "No valid network interface found".to_string(),
-        ErrorKind::ConnectionRefused => "Couldnt connect to the host".to_string(),
-        ErrorKind::ConnectionReset => "Connection was lost".to_string(),
-        ErrorKind::ConnectionAborted => "Connection was aborted".to_string(),
-        ErrorKind::NotConnected => "Not connected to a server".to_string(),
-        ErrorKind::TimedOut => "Connection timed out".to_string(),
-        ErrorKind::BrokenPipe => "Connection was closed".to_string(),
-        ErrorKind::HostUnreachable => "Host is unreachable".to_string(),
-        ErrorKind::NetworkUnreachable => "Network is unreachable".to_string(),
-        ErrorKind::InvalidData => "Received invalid data".to_string(),
-        ErrorKind::InvalidInput => "Invalid input".to_string(),
-        ErrorKind::NotFound => "Required resource not found".to_string(),
-        ErrorKind::Other => err.to_string(),
-        _ => "Something went wrong".to_string(),
+        Some(ErrorKind::PermissionDenied) => "Permission denied".to_string(),
+        Some(ErrorKind::AddrNotAvailable) => "No valid network interface found".to_string(),
+        Some(ErrorKind::ConnectionRefused) => "Couldn't connect to the host".to_string(),
+        Some(ErrorKind::ConnectionReset) => "Connection was lost".to_string(),
+        Some(ErrorKind::ConnectionAborted) => "Connection was aborted".to_string(),
+        Some(ErrorKind::NotConnected) => "Not connected to a server".to_string(),
+        Some(ErrorKind::TimedOut) => "Connection timed out".to_string(),
+        Some(ErrorKind::BrokenPipe) => "Connection was closed".to_string(),
+        Some(ErrorKind::HostUnreachable) => "Host is unreachable".to_string(),
+        Some(ErrorKind::NetworkUnreachable) => "Network is unreachable".to_string(),
+        Some(ErrorKind::InvalidData) => "Received invalid data".to_string(),
+        Some(ErrorKind::InvalidInput) => "Invalid input".to_string(),
+        Some(ErrorKind::NotFound) => "Required resource not found".to_string(),
+        Some(ErrorKind::Other) | None => err.to_string(),
+        Some(_) => "Something went wrong".to_string(),
     };
 
     let text = Text::from(vec![
@@ -67,9 +79,14 @@ pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: 
         ),
     ]);
 
-    let [text_area] = Layout::vertical([Constraint::Length(5)])
+    let [text_area] = Layout::vertical([Constraint::Length(7)])
         .flex(Flex::Center)
         .areas(area);
 
-    frame.render_widget(Paragraph::new(text).alignment(Alignment::Center), text_area);
+    frame.render_widget(
+        Paragraph::new(text)
+            .alignment(Alignment::Center)
+            .wrap(ratatui::widgets::Wrap { trim: true }),
+        text_area,
+    );
 }

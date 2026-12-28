@@ -4,6 +4,7 @@ use std::{
     process::{Command, Stdio},
 };
 
+// Planned to be removed soon
 pub fn ip_command_exists() -> bool {
     Command::new("ip")
         .arg("-V")

@@ -1,9 +1,8 @@
-use std::{
-    io::Error,
-    net::{IpAddr, Ipv4Addr},
-};
+use std::net::Ipv4Addr;
 
-use crate::{services::username, themes::Theme};
+use color_eyre::eyre::Report;
+
+use crate::{system::username, themes::Theme};
 
 pub struct UiState {
     pub theme: Theme,
@@ -15,35 +14,28 @@ pub struct UiState {
 
     pub home_state: HomeOptions,
 
-    // home state
     pub home_hovered: Option<usize>,
     pub home_selected: Option<usize>,
 
-    // submenu state
     pub submenu_hovered: Option<usize>,
     pub submenu_selected: Option<usize>,
 
-    pub error: Option<Error>,
+    pub error: Option<Report>,
 
-    // IP address
-    pub local_ip: IpAddr,
+    pub local_ip: Ipv4Addr,
 
-    // input state
     pub input_mode: Option<InputMode>,
     pub input: String,
-
     pub previous_text: String,
 
-    // group chat
     pub gc_mode: Option<GroupChatMode>,
 
-    // scroll
     pub chat_scroll: u16,
     pub chat_max_scroll: u16,
     pub chat_at_bottom: bool,
 }
 
-#[derive(PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HomeOptions {
     PrivateChat,
     GroupChat,
@@ -52,20 +44,20 @@ pub enum HomeOptions {
     Themes,
 }
 
-#[derive(PartialEq, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     ChangeUsername,
     PrivateChat,
     GroupChat,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InChat {
     Private,
     Group,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupChatMode {
     Client,
     Host,
@@ -83,31 +75,31 @@ impl UiState {
 
             home_state: HomeOptions::PrivateChat,
 
-            // home state
             home_hovered: Some(0),
             home_selected: None,
 
-            // submenu state
             submenu_hovered: Some(0),
             submenu_selected: None,
 
             error: None,
 
-            // IP address
-            local_ip: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            local_ip: Ipv4Addr::UNSPECIFIED,
 
             input: String::new(),
             input_mode: None,
-
             previous_text: String::new(),
 
-            // group chat
             gc_mode: None,
 
-            // scroll
             chat_scroll: 0,
             chat_max_scroll: 0,
             chat_at_bottom: true,
         }
+    }
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self::new()
     }
 }
