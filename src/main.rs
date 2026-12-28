@@ -24,7 +24,7 @@ use crate::{
     state::{
         direct_chat::DirectChatState,
         group_chat::{
-            self, GroupChatClientState, GroupChatHostState, apply_host_packet_to_client,
+            GroupChatClientState, GroupChatHostState, apply_host_packet_to_client,
             apply_host_packet_to_host,
         },
         ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
     let mut terminal = ratatui::init();
 
     let mut ui_state = UiState::new();
-    let mut private_chat_state = DirectChatState::new();
+    let mut direct_chat_state = DirectChatState::new();
     let mut gc_host_state = GroupChatHostState::new();
     let mut gc_client_state = GroupChatClientState::new();
 
@@ -361,7 +361,7 @@ async fn main() -> Result<()> {
                             }
                             KeyCode::Enter | KeyCode::Right => {
                                 if let Ok(ip) = ui_state.input.parse::<Ipv4Addr>() {
-                                    private_chat_state.connected_user_ip = Some(ip);
+                                    direct_chat_state.connected_user_ip = Some(ip);
                                     ui_state.input.clear();
                                     ui_state.input_mode = None;
                                     ui_state.submenu_selected = None;
