@@ -258,33 +258,34 @@ async fn main() -> Result<()> {
                         });
                     }
 
-                    if gc_client_state.host_decided && !gc_client_state.connected {
-                        if let Some(ip) = gc_client_state.host_ip {
-                            gc_client_state.connected = true;
+                    if gc_client_state.host_decided
+                        && !gc_client_state.connected
+                        && let Some(ip) = gc_client_state.host_ip
+                    {
+                        gc_client_state.connected = true;
 
-                            let (events_tx, events_rx) =
-                                mpsc::channel::<HostPacket>(connection::CHANNEL_CAPACITY);
-                            let (outgoing_tx, outgoing_rx) =
-                                mpsc::channel::<String>(connection::CHANNEL_CAPACITY);
+                        let (events_tx, events_rx) =
+                            mpsc::channel::<HostPacket>(connection::CHANNEL_CAPACITY);
+                        let (outgoing_tx, outgoing_rx) =
+                            mpsc::channel::<String>(connection::CHANNEL_CAPACITY);
 
-                            let addr = SocketAddr::new(IpAddr::V4(ip), PORT);
-                            let username = ui_state.username.clone();
-                            let join_err = net_error_tx.clone();
+                        let addr = SocketAddr::new(IpAddr::V4(ip), PORT);
+                        let username = ui_state.username.clone();
+                        let join_err = net_error_tx.clone();
 
-                            tokio::spawn(async move {
-                                if let Err(err) =
-                                    connection::join(addr, username, events_tx, outgoing_rx).await
-                                {
-                                    let _ = join_err.send(format!("Join error: {err}")).await;
-                                }
-                            });
+                        tokio::spawn(async move {
+                            if let Err(err) =
+                                connection::join(addr, username, events_tx, outgoing_rx).await
+                            {
+                                let _ = join_err.send(format!("Join error: {err}")).await;
+                            }
+                        });
 
-                            client_session = Some(GroupSessionHandles {
-                                events_rx,
-                                outgoing_tx,
-                                beacon_open: None,
-                            });
-                        }
+                        client_session = Some(GroupSessionHandles {
+                            events_rx,
+                            outgoing_tx,
+                            beacon_open: None,
+                        });
                     }
                 }
             }

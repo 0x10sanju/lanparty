@@ -25,9 +25,9 @@ pub fn command_to_install_ip() -> Option<&'static str> {
     for line in content.lines() {
         let line = line.trim();
         if let Some(val) = line.strip_prefix("ID=") {
-            id = Some(val.trim_matches(&['"', '\'']));
+            id = Some(val.trim_matches(['"', '\'']));
         } else if let Some(val) = line.strip_prefix("ID_LIKE=") {
-            id_like = Some(val.trim_matches(&['"', '\'']));
+            id_like = Some(val.trim_matches(['"', '\'']));
         }
     }
 
