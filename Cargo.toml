@@ -5,6 +5,7 @@ edition = "2024"
 description = "LAN communication"
 license = "GPL-3.0"
 repository = "https://github.com/0x10sanju/lanparty"
+homepage = "https://crates.io/crates/lanparty"
 readme = "README.md"
 
 [dependencies]
@@ -14,3 +15,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 bincode = { version = "2.0.0", features = ["serde"] }
 color-eyre = "0.6.5"
 tokio = { version = "1.55.1", features = ["full"] }
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
