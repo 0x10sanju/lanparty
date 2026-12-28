@@ -8,5 +8,5 @@ pub fn default_username() -> String {
         }
     }
 
-    return "goofball".to_string();
+    "goofball".to_string()
 }

@@ -208,11 +208,10 @@ pub async fn host(
             update = host_updates.recv() => {
                 match update {
                     Ok(bytes) => {
-                        if let Ok(packet) = decode::<HostPacket>(&bytes) {
-                            if events.send(packet).await.is_err() {
+                        if let Ok(packet) = decode::<HostPacket>(&bytes)
+                            && events.send(packet).await.is_err() {
                                 break;
                             }
-                        }
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => break,
