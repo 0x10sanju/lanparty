@@ -17,6 +17,7 @@ color-eyre = "0.6.5"
 tokio = { version = "1.55.1", features = ["full"] }
 tokio-util = { version = "0.7.20", features = ["codec"] }
 bytes = "1.12.2"
+futures-util = { version = "0.3.34", features = ["sink"] }
 
 # The profile that 'dist' will build with
 [profile.dist]

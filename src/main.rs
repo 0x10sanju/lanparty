@@ -9,19 +9,11 @@ use ratatui::{
 };
 
 use crate::{
-    state::{
+    network::info::primary_ipv4, state::{
         direct_chat::PrivateChatState,
         group_chat::{self, Message, Packet, User},
         ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
-    },
-    system::{
-        network::{
-            accept_connections, create_connection, receive_udp_packets_from_broadcast,
-            send_udp_packets_to_broadcast,
-        },
-        system,
-    },
-    ui::{
+    }, ui::{
         border,
         direct_chat::{chat as dc_chat, menu as dc_menu},
         error_page,
@@ -30,8 +22,7 @@ use crate::{
         home,
         profile::menu as profile_menu,
         themes::menu as themes_menu,
-    },
-    // ui::{border, direct_chat, error_page, file_transfer, group_chat, home, profile}, (LATER)
+    }
 };
 
 mod network;
@@ -59,7 +50,7 @@ fn main() {
     let mut gc_client_state = group_chat::GroupChatClientState::new();
 
     // Init changes for states
-    if let Some(ip) = system::get_local_ip() {
+    if let Some(ip) = primary_ipv4() {
         ui_state.local_ip = ip;
     } else {
         ui_state.error = Some(std::io::Error::other("Failed to get IP address"));

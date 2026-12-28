@@ -6,10 +6,11 @@ pub const PORT: u16 = 55555;
 pub const DISCOVERY_PACKET: &str = "lanparty";
 pub const MAX_BEACON_PACKET_SIZE: usize = DISCOVERY_PACKET.len() + 1 + (MAX_USERNAME_LEN * 4);
 pub const MAX_PACKET_SIZE: usize = 24 * 1024;
+pub const PROTOCOL_VERSION: u8 = 1;
 
-type UserID = u32;
+pub type UserID = u32;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct User {
     pub id: UserID,
     pub username: String,
@@ -17,7 +18,7 @@ pub struct User {
 
 #[derive(Serialize, Deserialize)]
 pub enum ClientPacket {
-    Join { id: UserID, username: String },
+    Join { version: u8, username: String },
     Message(String),
 }
 
