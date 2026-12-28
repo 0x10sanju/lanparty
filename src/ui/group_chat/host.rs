@@ -49,7 +49,8 @@ pub fn draw_host(
     for message in &gc_host_state.messages {
         let username = gc_host_state
             .users
-            .get(&message.sender)
+            .iter()
+            .find(|user| user.ip == message.sender)
             .map_or("Unknown", |user| user.username.as_str());
 
         messages.push(Line::from(vec![
@@ -113,7 +114,7 @@ pub fn draw_host(
 
     let mut users = Vec::new();
 
-    for (ip, user) in &gc_host_state.users {
+    for user in &gc_host_state.users {
         let status_color = if user.online {
             ratatui::style::Color::LightGreen
         } else {
@@ -131,7 +132,7 @@ pub fn draw_host(
         ]));
 
         users.push(Line::styled(
-            format!("  {ip}"),
+            format!("  {}", user.ip),
             Style::default().fg(colors.text),
         ));
 

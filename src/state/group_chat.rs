@@ -18,6 +18,12 @@ impl GroupChatHostState {
     }
 }
 
+impl Default for GroupChatHostState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct GroupChatClientState {
     pub users: Vec<User>,
     pub messages: Vec<ChatMessage>,
@@ -39,6 +45,12 @@ impl GroupChatClientState {
             ran_once: false,
             connected: false,
         }
+    }
+}
+
+impl Default for GroupChatClientState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

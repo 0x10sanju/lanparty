@@ -1,20 +1,35 @@
 #![allow(unused)]
 
-use std::{net::IpAddr, sync::mpsc, thread, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    sync::{Arc, atomic::AtomicBool},
+    time::Duration,
+};
 
+use color_eyre::Result;
 use ratatui::{
     crossterm::event::{self, Event, KeyCode, KeyModifiers},
     style::Style,
     widgets::Block,
 };
+use tokio::{net::TcpListener, sync::mpsc, time::sleep};
 
 use crate::{
-    network::network_info::primary_ipv4,
+    network::{
+        connection,
+        discovery::{self, DiscoveredHost},
+        network_info::NetworkInfo,
+        protocol::{HostPacket, PORT},
+    },
     state::{
-        direct_chat::PrivateChatState,
-        group_chat::{self, Message, Packet, User},
+        direct_chat::DirectChatState,
+        group_chat::{
+            self, GroupChatClientState, GroupChatHostState, apply_host_packet_to_client,
+            apply_host_packet_to_host,
+        },
         ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
     },
+    system::username::MAX_USERNAME_LEN,
     ui::{
         border,
         direct_chat::{chat as dc_chat, menu as dc_menu},
@@ -33,42 +48,67 @@ mod system;
 pub mod themes;
 mod ui;
 
-fn main() {
-    // if !system::system::ip_command_exists() {
-    //     println!("\"ip\" command not found");
-    //     if let Some(command) = system::system::command_to_install_ip() {
-    //         println!("Install it with: {command}");
-    //     }
+struct GroupSessionHandles {
+    events_rx: mpsc::Receiver<HostPacket>,
+    outgoing_tx: mpsc::Sender<String>,
+    beacon_open: Option<Arc<AtomicBool>>,
+}
 
-    //     return;
-    // }
-
+#[tokio::main]
+async fn main() -> Result<()> {
+    color_eyre::install()?;
     let mut terminal = ratatui::init();
 
-    // States
     let mut ui_state = UiState::new();
-    let mut private_chat_state = PrivateChatState::new();
-    let mut gc_host_state = group_chat::GroupChatHostState::new();
-    let mut gc_client_state = group_chat::GroupChatClientState::new();
+    let mut private_chat_state = DirectChatState::new();
+    let mut gc_host_state = GroupChatHostState::new();
+    let mut gc_client_state = GroupChatClientState::new();
 
-    // Init changes for states
-    if let Some(ip) = primary_ipv4() {
-        ui_state.local_ip = ip;
-    } else {
-        ui_state.error = Some(std::io::Error::other("Failed to get IP address"));
-    }
+    let netinfo = match NetworkInfo::detect() {
+        Ok(info) => {
+            ui_state.local_ip = info.local_ipv4;
+            Some(info)
+        }
+        Err(err) => {
+            ui_state.error = Some(err);
+            None
+        }
+    };
 
-    // Channels
-    let (host_discovery_tx, host_discovery_rx) = mpsc::channel::<(IpAddr, String)>();
-    let (from_client_tx, from_client_rx) = mpsc::channel::<Packet>();
-    let (to_clients_tx, to_clients_rx) = mpsc::channel::<Packet>();
-    let mut to_clients_rx = Some(to_clients_rx);
-    let (to_host_tx, to_host_rx) = mpsc::channel::<String>();
-    let mut to_host_rx = Some(to_host_rx);
-    let (error_tx, error_rx) = mpsc::channel::<std::io::Error>();
+    let (discovered_tx, mut discovered_rx) = mpsc::channel::<DiscoveredHost>(64);
+    let (net_error_tx, mut net_error_rx) = mpsc::channel::<String>(32);
+    let mut discovery_started = false;
 
-    loop {
-        // Render block
+    let mut host_session: Option<GroupSessionHandles> = None;
+    let mut client_session: Option<GroupSessionHandles> = None;
+
+    let mut should_quit = false;
+
+    while !should_quit {
+        // 1. Drain background network events
+        while let Ok(discovered) = discovered_rx.try_recv() {
+            gc_client_state
+                .discovered_hosts
+                .insert(discovered.ip, discovered.hostname);
+        }
+
+        while let Ok(err_msg) = net_error_rx.try_recv() {
+            ui_state.error = Some(color_eyre::eyre::eyre!(err_msg));
+        }
+
+        if let Some(session) = host_session.as_mut() {
+            while let Ok(packet) = session.events_rx.try_recv() {
+                apply_host_packet_to_host(&mut gc_host_state, packet);
+            }
+        }
+
+        if let Some(session) = client_session.as_mut() {
+            while let Ok(packet) = session.events_rx.try_recv() {
+                apply_host_packet_to_client(&mut gc_client_state, packet);
+            }
+        }
+
+        // 2. Render frame
         if let Err(err) = terminal.draw(|frame| {
             frame.render_widget(
                 Block::new().style(Style::default().bg(ui_state.theme.colors().background)),
@@ -79,7 +119,7 @@ fn main() {
             if let Some(err) = &ui_state.error {
                 error_page::draw_error_page(frame, inner, &ui_state, err);
             } else if ui_state.in_home {
-                ui::home::draw_home(frame, inner, &ui_state);
+                home::draw_home(frame, inner, &ui_state);
             } else if ui_state.in_submenu
                 && let Some(n) = ui_state.home_hovered
             {
@@ -91,14 +131,12 @@ fn main() {
                     4 => themes_menu::draw_themes_menu(frame, inner, &ui_state),
                     _ => {}
                 }
-            } else if ui_state.in_chat.is_some()
-                && let Some(mode) = ui_state.in_chat
-            {
+            } else if let Some(mode) = ui_state.in_chat {
                 match mode {
                     InChat::Private => dc_chat::draw_host(frame, inner),
                     InChat::Group => {
-                        if let Some(mode) = ui_state.gc_mode {
-                            match mode {
+                        if let Some(gc_mode) = ui_state.gc_mode {
+                            match gc_mode {
                                 GroupChatMode::Client => {
                                     if !gc_client_state.host_decided {
                                         selector::draw_group_chat_selector(
@@ -125,273 +163,307 @@ fn main() {
                 }
             }
         }) {
-            ui_state.error = Some(err);
+            ui_state.error = Some(err.into());
             break;
         }
 
-        // Handle error
-        if ui_state.error.is_some() {
-            match event::poll(Duration::from_millis(16)) {
-                Ok(true) => {}
-                Ok(false) => continue,
-                Err(_) => continue,
-            }
+        // 3. Start async group-chat tasks when entering modes
+        if ui_state.error.is_none()
+            && ui_state.in_chat == Some(InChat::Group)
+            && let Some(gc_mode) = ui_state.gc_mode
+        {
+            match gc_mode {
+                GroupChatMode::Host => {
+                    if !gc_host_state.ran_once
+                        && let Some(info) = netinfo.clone()
+                    {
+                        gc_host_state.ran_once = true;
 
-            match event::read() {
-                Ok(Event::Key(_)) => break,
-                Ok(_) => continue,
-                Err(_) => continue,
+                        let (events_tx, events_rx) =
+                            mpsc::channel::<HostPacket>(connection::CHANNEL_CAPACITY);
+                        let (outgoing_tx, outgoing_rx) =
+                            mpsc::channel::<String>(connection::CHANNEL_CAPACITY);
+                        let beacon_open = Arc::new(AtomicBool::new(true));
+
+                        let username = ui_state.username.clone();
+                        let beacon_info = info.clone();
+                        let beacon_flag = beacon_open.clone();
+                        let beacon_name = username.clone();
+                        let beacon_err = net_error_tx.clone();
+                        tokio::spawn(async move {
+                            if let Err(err) =
+                                discovery::broadcast_beacon(beacon_info, beacon_name, beacon_flag)
+                                    .await
+                            {
+                                let _ = beacon_err.send(format!("Beacon error: {err}")).await;
+                            }
+                        });
+
+                        let host_err = net_error_tx.clone();
+                        tokio::spawn(async move {
+                            match TcpListener::bind((info.local_ipv4, PORT)).await {
+                                Ok(listener) => {
+                                    if let Err(err) = connection::host(
+                                        listener,
+                                        info.local_ipv4,
+                                        username,
+                                        events_tx,
+                                        outgoing_rx,
+                                    )
+                                    .await
+                                    {
+                                        let _ = host_err.send(format!("Host error: {err}")).await;
+                                    }
+                                }
+                                Err(err) => {
+                                    let _ = host_err.send(format!("Bind error: {err}")).await;
+                                }
+                            }
+                        });
+
+                        host_session = Some(GroupSessionHandles {
+                            events_rx,
+                            outgoing_tx,
+                            beacon_open: Some(beacon_open),
+                        });
+                    }
+                }
+                GroupChatMode::Client => {
+                    if !discovery_started && let Some(info) = netinfo.clone() {
+                        discovery_started = true;
+                        let tx = discovered_tx.clone();
+                        let err_tx = net_error_tx.clone();
+                        tokio::spawn(async move {
+                            match discovery::bind_discovery_port().await {
+                                Ok(socket) => loop {
+                                    match discovery::discover_host(&socket, info.clone()).await {
+                                        Ok(host_info) => {
+                                            if tx.send(host_info).await.is_err() {
+                                                break;
+                                            }
+                                        }
+                                        Err(err) => {
+                                            let _ = err_tx
+                                                .send(format!("Discovery error: {err}"))
+                                                .await;
+                                            break;
+                                        }
+                                    }
+                                },
+                                Err(err) => {
+                                    let _ =
+                                        err_tx.send(format!("Discovery bind error: {err}")).await;
+                                }
+                            }
+                        });
+                    }
+
+                    if gc_client_state.host_decided && !gc_client_state.connected {
+                        if let Some(ip) = gc_client_state.host_ip {
+                            gc_client_state.connected = true;
+
+                            let (events_tx, events_rx) =
+                                mpsc::channel::<HostPacket>(connection::CHANNEL_CAPACITY);
+                            let (outgoing_tx, outgoing_rx) =
+                                mpsc::channel::<String>(connection::CHANNEL_CAPACITY);
+
+                            let addr = SocketAddr::new(IpAddr::V4(ip), PORT);
+                            let username = ui_state.username.clone();
+                            let join_err = net_error_tx.clone();
+
+                            tokio::spawn(async move {
+                                if let Err(err) =
+                                    connection::join(addr, username, events_tx, outgoing_rx).await
+                                {
+                                    let _ = join_err.send(format!("Join error: {err}")).await;
+                                }
+                            });
+
+                            client_session = Some(GroupSessionHandles {
+                                events_rx,
+                                outgoing_tx,
+                                beacon_open: None,
+                            });
+                        }
+                    }
+                }
             }
         }
 
-        // In home menu
-        if ui_state.in_home
-            && match event::poll(Duration::from_millis(16)) {
-                Ok(result) => result,
-                Err(err) => {
-                    ui_state.error = Some(err);
-                    continue;
-                }
-            }
-            && let Event::Key(key_event) = match event::read() {
-                Ok(event) => event,
-                Err(err) => {
-                    ui_state.error = Some(err);
-                    continue;
-                }
-            }
+        // 4. Single non-blocking input poll per tick
+        if event::poll(Duration::from_millis(16)).unwrap_or(false)
+            && let Event::Key(key_event) = event::read()?
         {
-            match key_event.code {
-                KeyCode::Enter | KeyCode::Right => ui_state.home_selected = ui_state.home_hovered,
-                KeyCode::Up => {
-                    if let Some(n) = ui_state.home_hovered
-                        && n > 0
-                    {
-                        ui_state.home_hovered = Some(n - 1);
-                    }
-                }
-                KeyCode::Down => {
-                    if let Some(n) = ui_state.home_hovered
-                        && n < home::HOME_OPTIONS_MAX_INDEX
-                    {
-                        ui_state.home_hovered = Some(n + 1);
-                    }
-                }
-
-                KeyCode::Char('q') | KeyCode::Esc => break,
-                KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => break,
-                _ => {}
+            if ui_state.error.is_some() {
+                should_quit = true;
+                continue;
             }
-            if let Some(n) = ui_state.home_selected.take() {
-                match n {
-                    0 => {
-                        ui_state.in_home = false;
-                        ui_state.in_submenu = true;
-                        ui_state.home_state = HomeOptions::PrivateChat;
+
+            if key_event.code == KeyCode::Char('c') && key_event.modifiers == KeyModifiers::CONTROL
+            {
+                should_quit = true;
+                continue;
+            }
+
+            if ui_state.in_home {
+                match key_event.code {
+                    KeyCode::Enter | KeyCode::Right => {
+                        ui_state.home_selected = ui_state.home_hovered;
                     }
-                    1 => {
-                        ui_state.in_home = false;
-                        ui_state.in_submenu = true;
-                        ui_state.home_state = HomeOptions::GroupChat;
+                    KeyCode::Up => {
+                        if let Some(n) = ui_state.home_hovered
+                            && n > 0
+                        {
+                            ui_state.home_hovered = Some(n - 1);
+                        }
                     }
-                    2 => {
-                        ui_state.in_home = false;
-                        ui_state.in_submenu = true;
-                        ui_state.home_state = HomeOptions::FileTransfer;
+                    KeyCode::Down => {
+                        if let Some(n) = ui_state.home_hovered
+                            && n < home::HOME_OPTIONS_MAX_INDEX
+                        {
+                            ui_state.home_hovered = Some(n + 1);
+                        }
                     }
-                    3 => {
-                        ui_state.in_home = false;
-                        ui_state.in_submenu = true;
-                        ui_state.home_state = HomeOptions::Profile;
-                    }
-                    4 => {
-                        ui_state.in_home = false;
-                        ui_state.in_submenu = true;
-                        ui_state.home_state = HomeOptions::Themes;
-                    }
-                    5 => break,
+                    KeyCode::Char('q') | KeyCode::Esc => should_quit = true,
                     _ => {}
                 }
-            }
-        } else if ui_state.in_submenu
-            && match event::poll(Duration::from_millis(16)) {
-                Ok(result) => result,
-                Err(err) => {
-                    ui_state.error = Some(err);
-                    continue;
-                }
-            }
-            && let Event::Key(key_event) = match event::read() {
-                Ok(event) => event,
-                Err(err) => {
-                    ui_state.error = Some(err);
-                    continue;
-                }
-            }
-        {
-            // In submenu
-            // Key logic layer 1
-            match key_event.code {
-                KeyCode::Enter if ui_state.input_mode.is_none() => {
-                    ui_state.submenu_selected = ui_state.submenu_hovered;
-                }
-                KeyCode::Left if ui_state.input_mode.is_none() => {
-                    ui_state.in_home = true;
-                    ui_state.in_submenu = false;
-                    ui_state.submenu_hovered = Some(0);
-                    ui_state.submenu_selected = None;
-                }
-                KeyCode::Right if ui_state.input_mode.is_none() => {
-                    ui_state.submenu_selected = ui_state.submenu_hovered
-                }
-                KeyCode::Up if ui_state.input_mode.is_none() => {
-                    if let Some(n) = ui_state.submenu_hovered
-                        && n > 0
-                    {
-                        ui_state.submenu_hovered = Some(n - 1)
-                    }
-                }
-                KeyCode::Down if ui_state.input_mode.is_none() => match ui_state.home_state {
-                    HomeOptions::PrivateChat => {
-                        if let Some(n) = ui_state.submenu_hovered
-                            && n < dc_menu::PRIVATE_CHAT_MODES_MAX_INDEX
-                        {
-                            ui_state.submenu_hovered = Some(n + 1);
-                        }
-                    }
-                    HomeOptions::GroupChat => {
-                        if let Some(n) = ui_state.submenu_hovered
-                            && n < gc_menu::GROUP_CHAT_MODES_MAX_INDEX
-                        {
-                            ui_state.submenu_hovered = Some(n + 1);
-                        }
-                    }
-                    HomeOptions::FileTransfer => {
-                        if let Some(n) = ui_state.submenu_hovered
-                            && n < ft_menu::FILE_TRANSFER_OPTIONS_MAX_INDEX
-                        {
-                            ui_state.submenu_hovered = Some(n + 1);
-                        }
-                    }
-                    HomeOptions::Profile => {
-                        if let Some(n) = ui_state.submenu_hovered
-                            && n < profile_menu::PROFILE_OPTIONS_MAX_INDEX
-                        {
-                            ui_state.submenu_hovered = Some(n + 1);
-                        }
-                    }
-                    HomeOptions::Themes => {
-                        if let Some(n) = ui_state.submenu_hovered
-                            && n < themes_menu::THEME_OPTIONS_MAX_INDEX
-                        {
-                            ui_state.submenu_hovered = Some(n + 1);
-                        }
-                    }
-                },
-                KeyCode::Char('q') | KeyCode::Esc if ui_state.input_mode.is_none() => {
-                    ui_state.in_home = true;
-                    ui_state.in_submenu = false;
-                    ui_state.submenu_hovered = Some(0);
-                    ui_state.submenu_selected = None;
-                }
-                KeyCode::Char('c') if key_event.modifiers == KeyModifiers::CONTROL => break,
-                _ => {}
-            }
 
-            if let Some(mode) = ui_state.input_mode {
-                // Key logic layer 2
-                match mode {
-                    InputMode::PrivateChat => match key_event.code {
-                        KeyCode::Char(c) => {
-                            if (c.is_ascii_digit() || c == '.') && ui_state.input.len() < 15 {
+                if let Some(n) = ui_state.home_selected.take() {
+                    match n {
+                        0..=4 => {
+                            ui_state.in_home = false;
+                            ui_state.in_submenu = true;
+                            ui_state.home_state = match n {
+                                0 => HomeOptions::PrivateChat,
+                                1 => HomeOptions::GroupChat,
+                                2 => HomeOptions::FileTransfer,
+                                3 => HomeOptions::Profile,
+                                _ => HomeOptions::Themes,
+                            };
+                        }
+                        5 => should_quit = true,
+                        _ => {}
+                    }
+                }
+            } else if ui_state.in_submenu {
+                if let Some(mode) = ui_state.input_mode {
+                    match mode {
+                        InputMode::PrivateChat => match key_event.code {
+                            KeyCode::Char(c)
+                                if (c.is_ascii_digit() || c == '.')
+                                    && ui_state.input.len() < 15 =>
+                            {
                                 ui_state.input.push(c);
                             }
-                        }
-
-                        KeyCode::Backspace => {
-                            ui_state.input.pop();
-                        }
-
-                        KeyCode::Enter | KeyCode::Right => {
-                            if let Ok(ip) = ui_state.input.parse::<IpAddr>() {
-                                private_chat_state.connected_user_ip = Some(ip);
-
+                            KeyCode::Backspace => {
+                                ui_state.input.pop();
+                            }
+                            KeyCode::Enter | KeyCode::Right => {
+                                if let Ok(ip) = ui_state.input.parse::<Ipv4Addr>() {
+                                    private_chat_state.connected_user_ip = Some(ip);
+                                    ui_state.input.clear();
+                                    ui_state.input_mode = None;
+                                    ui_state.submenu_selected = None;
+                                    ui_state.in_submenu = false;
+                                    ui_state.in_chat = Some(InChat::Private);
+                                }
+                            }
+                            KeyCode::Esc => {
                                 ui_state.input.clear();
                                 ui_state.input_mode = None;
                                 ui_state.submenu_selected = None;
-
-                                ui_state.in_submenu = false;
-                                ui_state.in_chat = Some(InChat::Private);
                             }
-                        }
-
-                        KeyCode::Esc => {
-                            ui_state.input.clear();
-                            ui_state.input_mode = None;
-                            ui_state.submenu_selected = None;
-                        }
-
-                        _ => {}
-                    },
-                    InputMode::GroupChat => match key_event.code {
-                        KeyCode::Char(c) => {
-                            if (c.is_ascii_digit() || c == '.') && ui_state.input.len() < 15 {
+                            _ => {}
+                        },
+                        InputMode::GroupChat => match key_event.code {
+                            KeyCode::Char(c)
+                                if (c.is_ascii_digit() || c == '.')
+                                    && ui_state.input.len() < 15 =>
+                            {
                                 ui_state.input.push(c);
                             }
-                        }
-
-                        KeyCode::Backspace => {
-                            ui_state.input.pop();
-                        }
-
-                        KeyCode::Enter | KeyCode::Right => {
-                            if let Ok(ip) = ui_state.input.parse::<IpAddr>() {
-                                gc_client_state.host_decided = true;
-                                gc_client_state.host_ip = Some(ip);
-
+                            KeyCode::Backspace => {
+                                ui_state.input.pop();
+                            }
+                            KeyCode::Enter | KeyCode::Right => {
+                                if let Ok(ip) = ui_state.input.parse::<Ipv4Addr>() {
+                                    gc_client_state.host_decided = true;
+                                    gc_client_state.host_ip = Some(ip);
+                                    ui_state.input.clear();
+                                    ui_state.input_mode = None;
+                                }
+                            }
+                            KeyCode::Esc => {
                                 ui_state.input.clear();
                                 ui_state.input_mode = None;
                             }
-                        }
-
-                        KeyCode::Esc => {
-                            ui_state.input.clear();
-                            ui_state.input_mode = None;
-                        }
-
-                        _ => {}
-                    },
-                    InputMode::ChangeUsername => match key_event.code {
-                        KeyCode::Char(c) => {
-                            if ui_state.username.len() < 15 {
+                            _ => {}
+                        },
+                        InputMode::ChangeUsername => match key_event.code {
+                            KeyCode::Char(c)
+                                if (c.is_ascii_alphanumeric() || matches!(c, '@' | '-' | '_'))
+                                    && ui_state.username.len() < MAX_USERNAME_LEN =>
+                            {
                                 ui_state.username.push(c);
                             }
-                        }
-                        KeyCode::Backspace => {
-                            ui_state.username.pop();
-                        }
-                        KeyCode::Enter | KeyCode::Right => {
-                            if ui_state.username.len() >= 3 {
+                            KeyCode::Backspace => {
+                                ui_state.username.pop();
+                            }
+                            KeyCode::Enter | KeyCode::Right => {
+                                if ui_state.username.len() >= 3 {
+                                    ui_state.input_mode = None;
+                                    ui_state.previous_text.clear();
+                                    ui_state.submenu_selected = None;
+                                }
+                            }
+                            KeyCode::Esc => {
+                                ui_state.username = std::mem::take(&mut ui_state.previous_text);
                                 ui_state.input_mode = None;
-                                ui_state.previous_text.clear();
                                 ui_state.submenu_selected = None;
                             }
+                            _ => {}
+                        },
+                    }
+                } else {
+                    match key_event.code {
+                        KeyCode::Enter | KeyCode::Right => {
+                            ui_state.submenu_selected = ui_state.submenu_hovered;
                         }
-                        KeyCode::Esc => {
-                            ui_state.username = ui_state.previous_text.clone();
-                            ui_state.previous_text.clear();
-                            ui_state.input_mode = None;
+                        KeyCode::Left | KeyCode::Char('q') | KeyCode::Esc => {
+                            ui_state.in_home = true;
+                            ui_state.in_submenu = false;
+                            ui_state.submenu_hovered = Some(0);
                             ui_state.submenu_selected = None;
                         }
-
+                        KeyCode::Up => {
+                            if let Some(n) = ui_state.submenu_hovered
+                                && n > 0
+                            {
+                                ui_state.submenu_hovered = Some(n - 1);
+                            }
+                        }
+                        KeyCode::Down => {
+                            let max_idx = match ui_state.home_state {
+                                HomeOptions::PrivateChat => dc_menu::PRIVATE_CHAT_MODES_MAX_INDEX,
+                                HomeOptions::GroupChat => gc_menu::GROUP_CHAT_MODES_MAX_INDEX,
+                                HomeOptions::FileTransfer => {
+                                    ft_menu::FILE_TRANSFER_OPTIONS_MAX_INDEX
+                                }
+                                HomeOptions::Profile => profile_menu::PROFILE_OPTIONS_MAX_INDEX,
+                                HomeOptions::Themes => themes_menu::THEME_OPTIONS_MAX_INDEX,
+                            };
+                            if let Some(n) = ui_state.submenu_hovered
+                                && n < max_idx
+                            {
+                                ui_state.submenu_hovered = Some(n + 1);
+                            }
+                        }
                         _ => {}
-                    },
-                }
-            } else {
-                match ui_state.home_state {
-                    HomeOptions::PrivateChat => {
-                        if let Some(n) = ui_state.submenu_selected.take() {
-                            match n {
+                    }
+
+                    if let Some(n) = ui_state.submenu_selected.take() {
+                        match ui_state.home_state {
+                            HomeOptions::PrivateChat => match n {
                                 0 => {
                                     ui_state.input.clear();
                                     ui_state.input_mode = Some(InputMode::PrivateChat);
@@ -402,12 +474,8 @@ fn main() {
                                     ui_state.submenu_hovered = Some(0);
                                 }
                                 _ => {}
-                            }
-                        }
-                    }
-                    HomeOptions::GroupChat => {
-                        if let Some(n) = ui_state.submenu_selected.take() {
-                            match n {
+                            },
+                            HomeOptions::GroupChat => match n {
                                 0 => {
                                     ui_state.in_chat = Some(InChat::Group);
                                     ui_state.gc_mode = Some(GroupChatMode::Client);
@@ -424,26 +492,15 @@ fn main() {
                                     ui_state.submenu_hovered = Some(0);
                                 }
                                 _ => {}
-                            }
-                        }
-                    }
-                    HomeOptions::FileTransfer => {
-                        if let Some(n) = ui_state.submenu_selected.take() {
-                            match n {
-                                0 => {}
-                                1 => {}
-                                2 => {
+                            },
+                            HomeOptions::FileTransfer => {
+                                if n == 2 {
                                     ui_state.in_home = true;
                                     ui_state.in_submenu = false;
                                     ui_state.submenu_hovered = Some(0);
                                 }
-                                _ => {}
                             }
-                        }
-                    }
-                    HomeOptions::Profile => {
-                        if let Some(n) = ui_state.submenu_selected.take() {
-                            match n {
+                            HomeOptions::Profile => match n {
                                 0 => {
                                     ui_state.previous_text = ui_state.username.clone();
                                     ui_state.username.clear();
@@ -455,12 +512,8 @@ fn main() {
                                     ui_state.submenu_hovered = Some(0);
                                 }
                                 _ => {}
-                            }
-                        }
-                    }
-                    HomeOptions::Themes => {
-                        if let Some(n) = ui_state.submenu_selected.take() {
-                            match n {
+                            },
+                            HomeOptions::Themes => match n {
                                 0 => ui_state.theme = themes::Theme::Dark,
                                 1 => ui_state.theme = themes::Theme::Light,
                                 2 => {
@@ -469,359 +522,127 @@ fn main() {
                                     ui_state.submenu_hovered = Some(0);
                                 }
                                 _ => {}
-                            }
+                            },
                         }
                     }
                 }
-            }
-        } else if ui_state.in_chat.is_some()
-            && let Some(chat_mode) = ui_state.in_chat
-        {
-            match chat_mode {
-                InChat::Private => {}
-                InChat::Group => {
-                    if let Some(gc_mode) = ui_state.gc_mode {
-                        match gc_mode {
-                            GroupChatMode::Client => {
-                                // Things that needs to be ran once
-                                if !gc_client_state.ran_once {
-                                    gc_client_state.ran_once = true;
-
-                                    let host_discovery_tx_clone = host_discovery_tx.clone();
-
-                                    thread::spawn(move || {
-                                        loop {
-                                            if let Ok(host_info) =
-                                                receive_udp_packets_from_broadcast()
-                                                && host_discovery_tx_clone.send(host_info).is_err()
-                                            {
-                                                break;
-                                            }
-                                        }
-                                    });
-                                }
-
-                                // If statement for gc_selector
-                                if !gc_client_state.host_decided {
-                                    while let Ok((host_ip, host_name)) =
-                                        host_discovery_rx.try_recv()
-                                    {
-                                        gc_client_state.discovered_hosts.insert(host_ip, host_name);
-                                    }
-
-                                    if event::poll(Duration::from_millis(16)).unwrap_or(false)
-                                        && let Event::Key(key_event) = match event::read() {
-                                            Ok(event) => event,
-                                            Err(err) => {
-                                                ui_state.error = Some(err);
-                                                continue;
-                                            }
-                                        }
-                                    {
-                                        match key_event.code {
-                                            KeyCode::Enter if ui_state.input_mode.is_none() => {
-                                                ui_state.input = gc_client_state
-                                                    .discovered_hosts
-                                                    .keys()
-                                                    .next()
-                                                    .map(|ip| ip.to_string())
-                                                    .unwrap_or_default();
-
-                                                ui_state.input_mode = Some(InputMode::GroupChat);
-                                            }
-                                            KeyCode::Esc if ui_state.input_mode.is_none() => break,
-
-                                            KeyCode::Char(c)
-                                                if ui_state.input_mode
-                                                    == Some(InputMode::GroupChat) =>
-                                            {
-                                                if (c.is_ascii_digit() || c == '.')
-                                                    && ui_state.input.len() < 15
-                                                {
-                                                    ui_state.input.push(c);
-                                                }
-                                            }
-
-                                            KeyCode::Backspace
-                                                if ui_state.input_mode
-                                                    == Some(InputMode::GroupChat) =>
-                                            {
-                                                ui_state.input.pop();
-                                            }
-
-                                            KeyCode::Enter | KeyCode::Right
-                                                if ui_state.input_mode
-                                                    == Some(InputMode::GroupChat) =>
-                                            {
-                                                if let Ok(ip) = ui_state.input.parse::<IpAddr>() {
-                                                    gc_client_state.host_ip = Some(ip);
-                                                    gc_client_state.host_decided = true;
-
-                                                    ui_state.input.clear();
-                                                    ui_state.input_mode = None;
-                                                }
-                                            }
-
-                                            KeyCode::Esc
-                                                if ui_state.input_mode
-                                                    == Some(InputMode::GroupChat) =>
-                                            {
-                                                ui_state.input.clear();
-                                                ui_state.input_mode = None;
-                                            }
-
-                                            _ => {}
-                                        }
-                                    }
-                                }
-                                // After deciding the host connect to it
-                                if gc_client_state.host_decided && !gc_client_state.connected {
-                                    let host_ip = gc_client_state.host_ip.unwrap();
-                                    let username = ui_state.username.clone();
-                                    let from_clients_tx_clone = from_client_tx.clone();
-                                    let error_tx_clone = error_tx.clone();
-
-                                    if let Some(to_server_rx) = to_host_rx.take() {
-                                        thread::spawn(move || {
-                                            let connection_error_tx = error_tx_clone.clone();
-
-                                            if let Err(err) = accept_connections(
-                                                host_ip,
-                                                username,
-                                                from_clients_tx_clone,
-                                                to_server_rx,
-                                                connection_error_tx,
-                                            ) {
-                                                let _ = error_tx_clone.send(err);
-                                            }
-                                        });
-                                    }
-                                    gc_client_state.connected = true;
-                                }
-
-                                while let Ok(err) = error_rx.try_recv() {
-                                    ui_state.error = Some(err);
-                                }
-
-                                while let Ok(packet) = from_client_rx.try_recv() {
-                                    match packet {
-                                        Packet::UserList(users) => {
-                                            gc_client_state.users = users;
-                                        }
-
-                                        Packet::Message(msg) => {
-                                            gc_client_state.messages.push(msg);
-                                        }
-
-                                        _ => {}
-                                    }
-                                }
-                                // After deciding the host continue the chat (key logic of chat)
-                                if gc_client_state.host_decided
-                                    && event::poll(Duration::from_millis(16)).unwrap_or(false)
-                                    && let Event::Key(key_event) = match event::read() {
-                                        Ok(event) => event,
-                                        Err(err) => {
-                                            ui_state.error = Some(err);
-                                            continue;
-                                        }
-                                    }
+            } else if ui_state.in_chat == Some(InChat::Group)
+                && let Some(gc_mode) = ui_state.gc_mode
+            {
+                match gc_mode {
+                    GroupChatMode::Client if !gc_client_state.host_decided => {
+                        if let Some(InputMode::GroupChat) = ui_state.input_mode {
+                            match key_event.code {
+                                KeyCode::Char(c)
+                                    if (c.is_ascii_digit() || c == '.')
+                                        && ui_state.input.len() < 15 =>
                                 {
-                                    match key_event.code {
-                                        KeyCode::Esc => break,
-                                        KeyCode::Char('c')
-                                            if key_event.modifiers == KeyModifiers::CONTROL =>
-                                        {
-                                            break;
-                                        }
-                                        KeyCode::Char(c) => {
-                                            ui_state.input.push(c);
-                                        }
-
-                                        KeyCode::Backspace => {
-                                            ui_state.input.pop();
-                                        }
-
-                                        KeyCode::Enter => {
-                                            if !ui_state.input.is_empty() {
-                                                let message = ui_state.input.clone();
-
-                                                let _ = to_host_tx.send(message.clone());
-
-                                                ui_state.input.clear();
-
-                                                ui_state.chat_at_bottom = true;
-                                                ui_state.chat_scroll = ui_state.chat_max_scroll;
-                                            }
-                                        }
-
-                                        KeyCode::Up => {
-                                            if ui_state.chat_at_bottom {
-                                                ui_state.chat_at_bottom = false;
-                                            }
-
-                                            ui_state.chat_scroll =
-                                                ui_state.chat_scroll.saturating_sub(1);
-                                        }
-
-                                        KeyCode::Down => {
-                                            ui_state.chat_scroll = ui_state
-                                                .chat_scroll
-                                                .saturating_add(1)
-                                                .min(ui_state.chat_max_scroll);
-
-                                            if ui_state.chat_scroll == ui_state.chat_max_scroll {
-                                                ui_state.chat_at_bottom = true;
-                                            }
-                                        }
-                                        _ => {}
+                                    ui_state.input.push(c);
+                                }
+                                KeyCode::Backspace => {
+                                    ui_state.input.pop();
+                                }
+                                KeyCode::Enter | KeyCode::Right => {
+                                    if let Ok(ip) = ui_state.input.parse::<Ipv4Addr>() {
+                                        gc_client_state.host_ip = Some(ip);
+                                        gc_client_state.host_decided = true;
+                                        ui_state.input.clear();
+                                        ui_state.input_mode = None;
                                     }
                                 }
+                                KeyCode::Esc => {
+                                    ui_state.input.clear();
+                                    ui_state.input_mode = None;
+                                }
+                                _ => {}
                             }
-                            GroupChatMode::Host => {
-                                // Host initialization
-                                if !gc_host_state.ran_once {
-                                    gc_host_state.ran_once = true;
-
-                                    gc_host_state.users.insert(
-                                        ui_state.local_ip,
-                                        User {
-                                            username: ui_state.username.clone(),
-                                            online: true,
-                                        },
-                                    );
-
-                                    let username = ui_state.username.clone();
-                                    thread::spawn(move || send_udp_packets_to_broadcast(&username));
-
-                                    let from_client_tx_clone = from_client_tx.clone();
-                                    let error_tx_clone = error_tx.clone();
-                                    // Thread
-                                    if let Some(to_clients_rx) = to_clients_rx.take() {
-                                        thread::spawn(move || {
-                                            if let Err(err) = create_connection(
-                                                ui_state.local_ip,
-                                                from_client_tx_clone,
-                                                to_clients_rx,
-                                            ) {
-                                                let _ = error_tx_clone.send(err);
-                                            }
-                                        });
-                                    }
+                        } else {
+                            match key_event.code {
+                                KeyCode::Enter => {
+                                    ui_state.input = gc_client_state
+                                        .discovered_hosts
+                                        .keys()
+                                        .next()
+                                        .map(ToString::to_string)
+                                        .unwrap_or_default();
+                                    ui_state.input_mode = Some(InputMode::GroupChat);
                                 }
-
-                                while let Ok(err) = error_rx.try_recv() {
-                                    ui_state.error = Some(err);
-                                }
-                                while let Ok(packet) = from_client_rx.try_recv() {
-                                    match packet {
-                                        Packet::UserConnected { ip, username } => {
-                                            gc_host_state.users.insert(
-                                                ip,
-                                                User {
-                                                    username,
-                                                    online: true,
-                                                },
-                                            );
-
-                                            let _ = to_clients_tx.send(Packet::UserList(
-                                                gc_host_state.users.clone(),
-                                            ));
-                                        }
-
-                                        Packet::UserDisconnected(ip) => {
-                                            if let Some(user) = gc_host_state.users.get_mut(&ip) {
-                                                user.online = false;
-                                            }
-
-                                            let _ = to_clients_tx.send(Packet::UserList(
-                                                gc_host_state.users.clone(),
-                                            ));
-                                        }
-
-                                        Packet::Message(msg) => {
-                                            gc_host_state.messages.push(msg.clone());
-
-                                            let _ = to_clients_tx.send(Packet::Message(msg));
-                                        }
-
-                                        Packet::UserList(_) => {}
-                                    }
-                                }
-
-                                // Host chat key logic
-                                if event::poll(Duration::from_millis(16)).unwrap_or(false)
-                                    && let Event::Key(key_event) = match event::read() {
-                                        Ok(event) => event,
-                                        Err(err) => {
-                                            ui_state.error = Some(err);
-                                            continue;
-                                        }
-                                    }
-                                {
-                                    match key_event.code {
-                                        KeyCode::Esc => break,
-                                        KeyCode::Char('c')
-                                            if key_event.modifiers == KeyModifiers::CONTROL =>
-                                        {
-                                            break;
-                                        }
-                                        KeyCode::Char(c) => {
-                                            ui_state.input.push(c);
-                                        }
-
-                                        KeyCode::Backspace => {
-                                            ui_state.input.pop();
-                                        }
-
-                                        KeyCode::Enter => {
-                                            if !ui_state.input.is_empty() {
-                                                let message = Message {
-                                                    sender: ui_state.local_ip,
-                                                    message: ui_state.input.clone(),
-                                                };
-
-                                                gc_host_state.messages.push(message.clone());
-
-                                                let _ =
-                                                    to_clients_tx.send(Packet::Message(message));
-
-                                                ui_state.input.clear();
-
-                                                ui_state.chat_at_bottom = true;
-                                                ui_state.chat_scroll = ui_state.chat_max_scroll;
-                                            }
-                                        }
-                                        KeyCode::Up => {
-                                            if ui_state.chat_at_bottom {
-                                                ui_state.chat_at_bottom = false;
-                                            }
-
-                                            ui_state.chat_scroll =
-                                                ui_state.chat_scroll.saturating_sub(1);
-                                        }
-
-                                        KeyCode::Down => {
-                                            ui_state.chat_scroll = ui_state
-                                                .chat_scroll
-                                                .saturating_add(1)
-                                                .min(ui_state.chat_max_scroll);
-
-                                            if ui_state.chat_scroll == ui_state.chat_max_scroll {
-                                                ui_state.chat_at_bottom = true;
-                                            }
-                                        }
-                                        _ => {}
-                                    }
-                                }
+                                KeyCode::Esc => should_quit = true,
+                                _ => {}
                             }
                         }
                     }
+                    GroupChatMode::Client => match key_event.code {
+                        KeyCode::Esc => should_quit = true,
+                        KeyCode::Char(c) => ui_state.input.push(c),
+                        KeyCode::Backspace => {
+                            ui_state.input.pop();
+                        }
+                        KeyCode::Enter => {
+                            if !ui_state.input.is_empty()
+                                && let Some(session) = client_session.as_ref()
+                            {
+                                let msg = std::mem::take(&mut ui_state.input);
+                                let _ = session.outgoing_tx.try_send(msg);
+                                ui_state.chat_at_bottom = true;
+                                ui_state.chat_scroll = ui_state.chat_max_scroll;
+                            }
+                        }
+                        KeyCode::Up => {
+                            ui_state.chat_at_bottom = false;
+                            ui_state.chat_scroll = ui_state.chat_scroll.saturating_sub(1);
+                        }
+                        KeyCode::Down => {
+                            ui_state.chat_scroll = ui_state
+                                .chat_scroll
+                                .saturating_add(1)
+                                .min(ui_state.chat_max_scroll);
+                            if ui_state.chat_scroll == ui_state.chat_max_scroll {
+                                ui_state.chat_at_bottom = true;
+                            }
+                        }
+                        _ => {}
+                    },
+                    GroupChatMode::Host => match key_event.code {
+                        KeyCode::Esc => should_quit = true,
+                        KeyCode::Char(c) => ui_state.input.push(c),
+                        KeyCode::Backspace => {
+                            ui_state.input.pop();
+                        }
+                        KeyCode::Enter => {
+                            if !ui_state.input.is_empty()
+                                && let Some(session) = host_session.as_ref()
+                            {
+                                let msg = std::mem::take(&mut ui_state.input);
+                                let _ = session.outgoing_tx.try_send(msg);
+                                ui_state.chat_at_bottom = true;
+                                ui_state.chat_scroll = ui_state.chat_max_scroll;
+                            }
+                        }
+                        KeyCode::Up => {
+                            ui_state.chat_at_bottom = false;
+                            ui_state.chat_scroll = ui_state.chat_scroll.saturating_sub(1);
+                        }
+                        KeyCode::Down => {
+                            ui_state.chat_scroll = ui_state
+                                .chat_scroll
+                                .saturating_add(1)
+                                .min(ui_state.chat_max_scroll);
+                            if ui_state.chat_scroll == ui_state.chat_max_scroll {
+                                ui_state.chat_at_bottom = true;
+                            }
+                        }
+                        _ => {}
+                    },
                 }
             }
+        } else {
+            sleep(Duration::from_millis(8)).await;
         }
     }
 
+    drop(host_session);
+    drop(client_session);
     ratatui::restore();
 
     if ui_state.error.is_some() {
@@ -829,4 +650,6 @@ fn main() {
     } else {
         println!("Bye from LAN Party!");
     }
+
+    Ok(())
 }
