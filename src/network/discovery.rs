@@ -13,7 +13,7 @@ use tokio::{net::UdpSocket, time::interval};
 use crate::{
     network::{
         info::NetworkInfo,
-        protocol::{DISCOVERY_PACKET, PORT},
+        protocol::{DISCOVERY_PACKET, MAX_BEACON_PACKET_SIZE, PORT},
     },
     system::username::MAX_USERNAME_LEN,
 };
@@ -38,7 +38,7 @@ pub async fn broadcast_beacon(
     loop {
         ticker.tick().await;
         if is_open.load(Ordering::Relaxed) {
-            socket.send_to(payload.as_bytes(), destination).await?;
+            let _ = socket.send_to(payload.as_bytes(), destination).await;
         }
     }
 }
@@ -48,15 +48,15 @@ pub async fn bind_discovery_port() -> Result<UdpSocket> {
 }
 
 pub async fn discover_host(socket: &UdpSocket, netinfo: NetworkInfo) -> Result<DiscoveredHost> {
-    let mut buf = [0u8; 64];
+    let mut buf = [0u8; MAX_BEACON_PACKET_SIZE];
 
     loop {
         let (n, sender) = socket.recv_from(&mut buf).await?;
 
-        let Ok(recieved_text) = str::from_utf8(&buf[..n]) else {
+        let Ok(received_text) = str::from_utf8(&buf[..n]) else {
             continue;
         };
-        let Some((identifier, raw_hostname)) = recieved_text.split_once(':') else {
+        let Some((identifier, raw_hostname)) = received_text.split_once(':') else {
             continue;
         };
 
