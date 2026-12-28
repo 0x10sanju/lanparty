@@ -1,5 +1,6 @@
 use std::{
-    net::SocketAddr,
+    collections::HashMap,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
 };
 
@@ -15,14 +16,13 @@ use tokio::{
 use tokio_util::codec::{Framed, LengthDelimitedCodec};
 
 use crate::{
-    network::protocol::{
-        ClientPacket, HostPacket, MAX_PACKET_SIZE, PROTOCOL_VERSION, User, UserID,
-    },
+    network::protocol::{ClientPacket, HostPacket, MAX_PACKET_SIZE, PROTOCOL_VERSION, User},
     system::username::MAX_USERNAME_LEN,
 };
 
-type Users = Arc<Mutex<Vec<User>>>;
 type Connection = Framed<TcpStream, LengthDelimitedCodec>;
+type Users = Arc<Mutex<Vec<User>>>;
+type Connections = Arc<Mutex<HashMap<Ipv4Addr, u64>>>;
 
 pub const CHANNEL_CAPACITY: usize = 128;
 
@@ -58,18 +58,26 @@ fn send_user_list(list: &[User], to_everyone: &broadcast::Sender<Bytes>) {
 
 async fn serve(
     stream: TcpStream,
-    id: UserID,
+    connection_id: u64,
     users: Users,
+    connections: Connections,
     to_everyone: broadcast::Sender<Bytes>,
 ) -> Result<()> {
+    let ip = match stream.peer_addr()?.ip() {
+        IpAddr::V4(ip) => ip,
+        IpAddr::V6(_) => bail!("IPv4 is required"),
+    };
+
     let mut connection = frame_rule(stream);
 
     let Some(first) = connection.next().await else {
         return Ok(());
     };
+
     let ClientPacket::Join { version, username } = decode(&first?)? else {
         return Ok(());
     };
+
     if version != PROTOCOL_VERSION {
         return Ok(());
     }
@@ -77,27 +85,45 @@ async fn serve(
     let username: String = username.chars().take(MAX_USERNAME_LEN).collect();
     let mut updates = to_everyone.subscribe();
 
-    connection
-        .send(encode(&HostPacket::Welcome { your_id: id })?)
-        .await?;
-
+    // Add or update user
     {
         let mut list = users.lock().unwrap();
-        list.push(User { id, username });
+        connections.lock().unwrap().insert(ip, connection_id);
+
+        if let Some(user) = list.iter_mut().find(|user| user.ip == ip) {
+            user.username = username;
+            user.online = true;
+        } else {
+            list.push(User {
+                ip,
+                username,
+                online: true,
+            });
+        }
+
         send_user_list(&list, &to_everyone);
     }
 
+    // Listen for and send client messages
     loop {
         tokio::select! {
             frame = connection.next() => {
-                let Some(Ok(frame)) = frame else { break };
+                let Some(Ok(frame)) = frame else {
+                    break;
+                };
+
                 if let Ok(ClientPacket::Message(text)) = decode(&frame) {
-                    let packet = HostPacket::Message {from: id, text};
+                    let packet = HostPacket::Message {
+                        from: ip,
+                        text,
+                    };
+
                     if let Ok(bytes) = encode(&packet) {
                         let _ = to_everyone.send(bytes);
                     }
                 }
             }
+
             update = updates.recv() => {
                 match update {
                     Ok(bytes) => {
@@ -112,28 +138,44 @@ async fn serve(
         }
     }
 
+    // When a user goes offline, flip the online status to false
     let mut list = users.lock().unwrap();
-    list.retain(|user| user.id != id);
+
+    if connections.lock().unwrap().get(&ip) != Some(&connection_id) {
+        return Ok(());
+    }
+
+    if let Some(user) = list.iter_mut().find(|user| user.ip == ip) {
+        user.online = false;
+    }
+
     send_user_list(&list, &to_everyone);
+
     Ok(())
 }
 
 // Host
 pub async fn host(
     listener: TcpListener,
+    host_ip: Ipv4Addr,
     username: String,
     events: mpsc::Sender<HostPacket>,
     mut outgoing: mpsc::Receiver<String>,
 ) -> Result<()> {
     let users = Users::default();
+    let connections = Connections::default();
     let (to_everyone, mut host_updates) = broadcast::channel::<Bytes>(CHANNEL_CAPACITY);
     let mut clients = JoinSet::new();
-    let mut next_id: UserID = 1;
+    let mut next_id: u64 = 1;
 
     // Host init
     {
         let mut list = users.lock().unwrap();
-        list.push(User { id: 0, username });
+        list.push(User {
+            ip: host_ip,
+            username,
+            online: true,
+        });
         send_user_list(&list, &to_everyone);
     }
 
@@ -145,6 +187,7 @@ pub async fn host(
                     stream,
                     next_id,
                     users.clone(),
+                    connections.clone(),
                     to_everyone.clone(),
                 ));
                 next_id += 1;
@@ -155,7 +198,7 @@ pub async fn host(
                     return Ok(());
                 };
 
-                let packet = HostPacket::Message { from: 0, text };
+                let packet = HostPacket::Message { from: host_ip, text };
 
                 if let Ok(bytes) = encode(&packet) {
                     let _ = to_everyone.send(bytes);

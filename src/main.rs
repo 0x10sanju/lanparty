@@ -9,11 +9,13 @@ use ratatui::{
 };
 
 use crate::{
-    network::info::primary_ipv4, state::{
+    network::info::primary_ipv4,
+    state::{
         direct_chat::PrivateChatState,
         group_chat::{self, Message, Packet, User},
         ui::{GroupChatMode, HomeOptions, InChat, InputMode, UiState},
-    }, ui::{
+    },
+    ui::{
         border,
         direct_chat::{chat as dc_chat, menu as dc_menu},
         error_page,
@@ -22,7 +24,7 @@ use crate::{
         home,
         profile::menu as profile_menu,
         themes::menu as themes_menu,
-    }
+    },
 };
 
 mod network;

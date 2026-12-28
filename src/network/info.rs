@@ -10,9 +10,7 @@ pub struct NetworkInfo {
 impl NetworkInfo {
     pub fn detect() -> Result<Self> {
         let ipv4 = primary_ipv4().ok_or_else(|| eyre!("No Active LAN Interface Found"))?;
-
-        let [a, b, c, _]: [u8; 4] = ipv4.octets();
-        let broadcast = Ipv4Addr::new(a, b, c, 255);
+        let broadcast = Ipv4Addr::BROADCAST;
 
         Ok(Self {
             local_ipv4: ipv4,
