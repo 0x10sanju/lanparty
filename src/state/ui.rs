@@ -1,8 +1,9 @@
 use std::net::Ipv4Addr;
+use std::time::Instant;
 
 use color_eyre::eyre::Report;
 
-use crate::{system::username, themes::Theme};
+use crate::{themes::Theme, ui::profile::username};
 
 pub struct UiState {
     pub theme: Theme,
@@ -30,14 +31,22 @@ pub struct UiState {
 
     pub gc_mode: Option<GroupChatMode>,
 
+    pub dc_screen: DirectChatScreen,
+
     pub chat_scroll: u16,
     pub chat_max_scroll: u16,
     pub chat_at_bottom: bool,
+
+    pub last_escape: Option<Instant>,
+    pub chat_notice: Option<String>,
+    pub group_chat_notice: Option<String>,
+    pub ac_index: usize,
+    pub ac_open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HomeOptions {
-    PrivateChat,
+    DirectChat,
     GroupChat,
     FileTransfer,
     Profile,
@@ -47,14 +56,20 @@ pub enum HomeOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     ChangeUsername,
-    PrivateChat,
+    DirectChat,
     GroupChat,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InChat {
-    Private,
+    Direct,
     Group,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectChatScreen {
+    Selector,
+    Lan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +88,7 @@ impl UiState {
             in_submenu: false,
             in_chat: None,
 
-            home_state: HomeOptions::PrivateChat,
+            home_state: HomeOptions::DirectChat,
 
             home_hovered: Some(0),
             home_selected: None,
@@ -90,10 +105,17 @@ impl UiState {
             previous_text: String::new(),
 
             gc_mode: None,
+            dc_screen: DirectChatScreen::Selector,
 
             chat_scroll: 0,
             chat_max_scroll: 0,
             chat_at_bottom: true,
+
+            last_escape: None,
+            chat_notice: None,
+            group_chat_notice: None,
+            ac_index: 0,
+            ac_open: false,
         }
     }
 }
