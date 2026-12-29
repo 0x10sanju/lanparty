@@ -26,6 +26,9 @@ pub enum Theme {
     // banner: rgb(236, 207, 122)
     // selected: rgb(184, 134, 11)
     Light,
+
+    // True Black Dark mode
+    TrueBlack,
 }
 
 impl Theme {
@@ -44,6 +47,13 @@ impl Theme {
                 text: Color::Rgb(34, 32, 30),          // rgb(34, 32, 30)
                 banner: Color::Rgb(236, 207, 122),     // rgb(236, 207, 122)
                 selected: Color::Rgb(184, 134, 11),    // rgb(184, 134, 11)
+            },
+            Theme::TrueBlack => ThemeStyle {
+                background: Color::Rgb(0, 0, 0),
+                accent: Color::Rgb(180, 180, 180),
+                text: Color::Rgb(230, 230, 230),
+                banner: Color::Rgb(200, 200, 200),
+                selected: Color::Rgb(255, 255, 255),
             },
         }
     }
