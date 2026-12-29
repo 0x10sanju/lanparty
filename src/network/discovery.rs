@@ -15,7 +15,7 @@ use crate::{
         network_info::NetworkInfo,
         protocol::{DISCOVERY_PACKET, MAX_BEACON_PACKET_SIZE, PORT},
     },
-    system::username::MAX_USERNAME_LEN,
+    ui::profile::username::MAX_USERNAME_LEN,
 };
 
 pub struct DiscoveredHost {

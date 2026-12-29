@@ -1,10 +1,10 @@
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::{Color, Style},
-    widgets::Block,
-};
+use ratatui::{Frame, layout::Rect, style::Style, widgets::Block};
 
-pub fn draw_host(frame: &mut Frame, inner: Rect) {
-    frame.render_widget(Block::new().style(Style::default().bg(Color::Black)), inner);
+use crate::state::ui::UiState;
+
+pub fn draw_chat(frame: &mut Frame, inner: Rect, ui_state: &UiState) {
+    frame.render_widget(
+        Block::new().style(Style::default().bg(ui_state.theme.colors().background)),
+        inner,
+    );
 }

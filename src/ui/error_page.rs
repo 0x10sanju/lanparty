@@ -5,25 +5,27 @@ use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Flex, Layout, Margin, Rect},
     style::{Modifier, Style},
-    symbols::border as border_symbols,
     text::{Line, Text},
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::state::ui::UiState;
+use crate::{
+    network::protocol::PORT,
+    state::ui::UiState,
+    ui::layout::{extent, inset},
+};
 
 pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: &Report) {
     let colors = ui_state.theme.colors();
 
     let area = inner.inner(Margin {
-        horizontal: 1,
+        horizontal: inset(inner.width, 1, 1),
         vertical: 0,
     });
 
     frame.render_widget(
         Block::bordered()
             .border_type(BorderType::Double)
-            .border_set(border_symbols::DOUBLE)
             .border_style(Style::default().fg(colors.accent)),
         area,
     );
@@ -38,10 +40,9 @@ pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: 
         });
 
     let error = match io_kind {
-        Some(ErrorKind::AddrInUse) => {
-            "Port 55555 is already in use. Run \"lsof -i :55555\" to find what's using the port"
-                .to_string()
-        }
+        Some(ErrorKind::AddrInUse) => format!(
+            "Port {PORT} is already in use. Run \"lsof -i :{PORT}\" to find what's using the port"
+        ),
         Some(ErrorKind::PermissionDenied) => "Permission denied".to_string(),
         Some(ErrorKind::AddrNotAvailable) => "No valid network interface found".to_string(),
         Some(ErrorKind::ConnectionRefused) => "Couldn't connect to the host".to_string(),
@@ -79,7 +80,8 @@ pub fn draw_error_page(frame: &mut Frame, inner: Rect, ui_state: &UiState, err: 
         ),
     ]);
 
-    let [text_area] = Layout::vertical([Constraint::Length(7)])
+    let text_height = extent(area.height, 18, 5, 9);
+    let [text_area] = Layout::vertical([Constraint::Length(text_height)])
         .flex(Flex::Center)
         .areas(area);
 
