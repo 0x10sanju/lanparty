@@ -1,81 +1,66 @@
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Flex, Layout, Margin, Rect},
-    style::{Modifier, Style},
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::state::ui::UiState;
+use crate::{
+    state::ui::UiState,
+    ui::{
+        layout::{MenuLayout, extent, inset},
+        widgets::{border_style, draw_framed_banner, selected_border_style, text_style},
+    },
+};
 
 pub const HOME_OPTIONS_MAX_INDEX: usize = 5;
 
-pub fn draw_home(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let [banner_area, content_area] =
-        Layout::vertical([Constraint::Length(12), Constraint::Min(0)]).areas(area);
+const HOME_OPTIONS: [&str; 6] = [
+    "Direct chat",
+    "Group chat",
+    "File transfer",
+    "Profile",
+    "Themes",
+    "Exit",
+];
 
-    draw_banner(frame, banner_area, ui_state);
+pub fn draw_home(frame: &mut Frame, area: Rect, ui_state: &UiState) {
+    let banner_height = extent(area.height, 28, 9, 14);
+    let [banner_area, content_area] =
+        Layout::vertical([Constraint::Length(banner_height), Constraint::Min(0)]).areas(area);
+
+    draw_framed_banner(
+        frame,
+        banner_area,
+        include_str!("../../assets/banners/lanparty.txt"),
+        ui_state,
+    );
     draw_content(frame, content_area, ui_state);
 }
 
-fn draw_banner(frame: &mut Frame, area: Rect, ui_state: &UiState) {
-    let banner = include_str!("../../assets/banners/lanparty.txt");
-    let colors = ui_state.theme.colors();
-    let banner_width = banner
-        .lines()
-        .map(|line| line.chars().count())
-        .max()
-        .unwrap_or(0) as u16;
-
-    let banner_area = area.inner(Margin {
-        horizontal: 1,
-        vertical: 0,
-    });
-
-    let banner_block = Block::bordered()
-        .border_type(BorderType::Double)
-        .border_style(Style::default().fg(colors.accent));
-
-    frame.render_widget(banner_block.clone(), banner_area);
-
-    let inner_banner = banner_block.inner(banner_area).inner(Margin {
-        horizontal: 0,
-        vertical: 1,
-    });
-    let [banner_text_area] = Layout::horizontal([Constraint::Length(banner_width)])
-        .flex(Flex::Center)
-        .areas(inner_banner);
-
-    frame.render_widget(
-        Paragraph::new(banner).style(Style::default().fg(colors.banner)),
-        banner_text_area,
-    );
-}
-
 fn draw_content(frame: &mut Frame, content_area: Rect, ui_state: &UiState) {
-    let colors = ui_state.theme.colors();
+    let metrics = MenuLayout::new(content_area);
 
     let content_area = content_area.inner(Margin {
-        horizontal: 1,
+        horizontal: inset(content_area.width, 1, 1),
         vertical: 0,
     });
 
     let block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(Style::default().fg(colors.accent));
+        .border_style(border_style(ui_state));
 
     frame.render_widget(block.clone(), content_area);
 
     let area = block.inner(content_area);
 
-    // horizontal (dividing the area so i can get like a perfecly centered buttons)
+    // Horizontal centering of the button column, slightly narrower than before.
     let [_, center, _] = Layout::horizontal([
-        Constraint::Percentage(40),
-        Constraint::Percentage(20),
-        Constraint::Percentage(40),
+        Constraint::Percentage(41),
+        Constraint::Percentage(18),
+        Constraint::Percentage(41),
     ])
     .areas(area);
 
-    // vertical
     let [_, menu, _] = Layout::vertical([
         Constraint::Percentage(10),
         Constraint::Percentage(80),
@@ -83,185 +68,53 @@ fn draw_content(frame: &mut Frame, content_area: Rect, ui_state: &UiState) {
     ])
     .areas(center);
 
-    // horizontal
-    let [private, group, file, profile, themes, exit] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-    ])
-    .areas(menu);
+    let spacing = extent(menu.height, 2, 0, 1);
+    let button_height = ((menu.height.saturating_sub(spacing * 5)) / 6).min(metrics.button_height);
 
-    let text_style = Style::default()
-        .fg(colors.text)
-        .add_modifier(Modifier::BOLD);
+    let rows: [Rect; 6] = Layout::vertical([Constraint::Length(button_height); 6])
+        .spacing(spacing)
+        .flex(Flex::Center)
+        .areas(menu);
 
-    let border_style = Style::default().fg(colors.accent);
+    for (index, (label, row)) in HOME_OPTIONS.iter().zip(rows.iter()).enumerate() {
+        draw_button(
+            frame,
+            *row,
+            label,
+            ui_state.home_hovered == Some(index),
+            ui_state,
+        );
+    }
+}
 
-    let button_block = Block::bordered()
+fn draw_button(frame: &mut Frame, area: Rect, label: &str, hovered: bool, ui_state: &UiState) {
+    let block = Block::bordered()
         .border_type(BorderType::Double)
-        .border_style(border_style);
+        .border_style(if hovered {
+            selected_border_style(ui_state)
+        } else {
+            border_style(ui_state)
+        });
 
-    // Private chat
+    frame.render_widget(block.clone(), area);
+
+    let inner = block.inner(area);
+    let style = text_style(ui_state);
+
     frame.render_widget(
-        Paragraph::new("Private chat")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        private,
+        Paragraph::new(label)
+            .style(style)
+            .alignment(Alignment::Center),
+        inner,
     );
 
-    if ui_state.home_hovered == Some(0) {
-        let inner = button_block.inner(private);
-
+    if hovered {
         frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
+            Paragraph::new("»").style(style).alignment(Alignment::Left),
             inner,
         );
-
         frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            inner,
-        );
-    }
-
-    // Group chat
-    frame.render_widget(
-        Paragraph::new("Group chat")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        group,
-    );
-
-    if ui_state.home_hovered == Some(1) {
-        let inner = button_block.inner(group);
-
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            inner,
-        );
-    }
-
-    // File transfer
-    frame.render_widget(
-        Paragraph::new("File transfer")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        file,
-    );
-
-    if ui_state.home_hovered == Some(2) {
-        let inner = button_block.inner(file);
-
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            inner,
-        );
-    }
-
-    // Profile
-    frame.render_widget(
-        Paragraph::new("Profile")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        profile,
-    );
-
-    if ui_state.home_hovered == Some(3) {
-        let inner = button_block.inner(profile);
-
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            inner,
-        );
-    }
-
-    // Themes
-    frame.render_widget(
-        Paragraph::new("Themes")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        themes,
-    );
-
-    if ui_state.home_hovered == Some(4) {
-        let inner = button_block.inner(themes);
-
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
-            inner,
-        );
-    }
-
-    // Exit
-    frame.render_widget(
-        Paragraph::new("Exit")
-            .style(text_style)
-            .alignment(Alignment::Center)
-            .block(button_block.clone()),
-        exit,
-    );
-
-    if ui_state.home_hovered == Some(5) {
-        let inner = button_block.inner(exit);
-
-        frame.render_widget(
-            Paragraph::new("»")
-                .style(text_style)
-                .alignment(Alignment::Left),
-            inner,
-        );
-
-        frame.render_widget(
-            Paragraph::new("«")
-                .style(text_style)
-                .alignment(Alignment::Right),
+            Paragraph::new("«").style(style).alignment(Alignment::Right),
             inner,
         );
     }

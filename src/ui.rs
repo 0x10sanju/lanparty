@@ -5,5 +5,7 @@ pub mod file_transfer;
 pub mod group_chat;
 pub mod guard;
 pub mod home;
+pub mod layout;
 pub mod profile;
 pub mod themes;
+pub mod widgets;

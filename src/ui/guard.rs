@@ -1,17 +1,21 @@
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Flex, Layout, Rect},
+    layout::{Alignment, Constraint, Flex, Layout},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, BorderType, Paragraph, Wrap},
 };
 
-use crate::state::ui::UiState;
+use crate::{
+    state::ui::UiState,
+    ui::{
+        layout::{MIN_HEIGHT, MIN_WIDTH, extent},
+        widgets::{border_style, description_style, text_style},
+    },
+};
 
-pub const MIN_WIDTH: u16 = 140;
-pub const MIN_HEIGHT: u16 = 40;
-
-/// Returns `true` when the terminal is too small and renders a `btop`-style notice.
+/// Returns `true` when the terminal is too small and renders a notice matching
+/// the rest of the UI.
 pub fn draw_too_small_if_needed(frame: &mut Frame, ui_state: &UiState) -> bool {
     let area = frame.area();
     if area.width >= MIN_WIDTH && area.height >= MIN_HEIGHT {
@@ -22,31 +26,32 @@ pub fn draw_too_small_if_needed(frame: &mut Frame, ui_state: &UiState) -> bool {
 
     // Paint the theme background across the whole frame first.
     frame.render_widget(
-        Block::default().style(Style::default().bg(colors.background).fg(colors.text)),
+        Block::new().style(Style::default().bg(colors.background).fg(colors.text)),
         area,
     );
 
+    let banner_style = Style::default()
+        .fg(colors.banner)
+        .add_modifier(Modifier::BOLD);
+
     let lines = vec![
-        Line::from(Span::styled(
-            "Terminal size too small",
-            Style::default()
-                .fg(colors.accent)
-                .add_modifier(Modifier::BOLD),
-        )),
+        Line::from(vec![
+            Span::styled("» ", banner_style),
+            Span::styled("Terminal size too small", banner_style),
+            Span::styled(" «", banner_style),
+        ]),
         Line::from(""),
         Line::from(format!(
             "Current: {}x{}   Minimum required: {}x{}",
             area.width, area.height, MIN_WIDTH, MIN_HEIGHT
-        )),
+        ))
+        .style(text_style(ui_state)),
         Line::from(""),
-        Line::from(Span::styled(
-            "Resize the window or press q to quit",
-            Style::default().fg(colors.text),
-        )),
+        Line::from("Resize the window or press q to quit").style(description_style(ui_state)),
     ];
 
-    let box_width = 48u16.min(area.width.saturating_sub(2).max(1));
-    let box_height = 7u16.min(area.height.saturating_sub(2).max(1));
+    let box_width = extent(area.width, 60, 30, 64);
+    let box_height = extent(area.height, 40, 5, 9);
 
     let [vertical_band] = Layout::vertical([Constraint::Length(box_height)])
         .flex(Flex::Center)
@@ -56,9 +61,10 @@ pub fn draw_too_small_if_needed(frame: &mut Frame, ui_state: &UiState) -> bool {
         .flex(Flex::Center)
         .areas(vertical_band);
 
-    let card = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(colors.selected));
+    let card = Block::bordered()
+        .title(Line::from(" LANParty ").style(text_style(ui_state)))
+        .border_type(BorderType::Double)
+        .border_style(border_style(ui_state));
 
     frame.render_widget(
         Paragraph::new(lines)
