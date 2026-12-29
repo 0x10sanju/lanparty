@@ -36,7 +36,7 @@ use crate::{
         error_page,
         file_transfer::menu as ft_menu,
         group_chat::{client, host, menu as gc_menu, selector},
-        home,
+        guard, home,
         profile::menu as profile_menu,
         themes::menu as themes_menu,
     },
@@ -110,6 +110,9 @@ async fn main() -> Result<()> {
 
         // 2. Render frame
         if let Err(err) = terminal.draw(|frame| {
+            if guard::draw_too_small_if_needed(frame, &ui_state) {
+                return;
+            }
             frame.render_widget(
                 Block::new().style(Style::default().bg(ui_state.theme.colors().background)),
                 frame.area(),

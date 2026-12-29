@@ -20,11 +20,11 @@ pub enum Theme {
     Dark,
 
     // Light mode
-    // background: rgb(245, 241, 236)
-    // accent: rgb(186, 170, 150)
-    // text: rgb(50, 47, 43)
-    // banner: rgb(220, 186, 128)
-    // selected: rgb(165, 118, 62)
+    // background: rgb(250, 248, 245)
+    // accent: rgb(212, 175, 55)
+    // text: rgb(34, 32, 30)
+    // banner: rgb(236, 207, 122)
+    // selected: rgb(184, 134, 11)
     Light,
 }
 
@@ -38,13 +38,12 @@ impl Theme {
                 banner: Color::Rgb(236, 223, 204),   // rgb(236, 223, 204)
                 selected: Color::Rgb(220, 190, 120), // rgb(220, 190, 120)
             },
-
             Theme::Light => ThemeStyle {
-                background: Color::Rgb(245, 241, 236), // rgb(245, 241, 236)
-                accent: Color::Rgb(186, 170, 150),     // rgb(186, 170, 150)
-                text: Color::Rgb(50, 47, 43),          // rgb(50, 47, 43)
-                banner: Color::Rgb(220, 186, 128),     // rgb(220, 186, 128)
-                selected: Color::Rgb(165, 118, 62),    // rgb(165, 118, 62)
+                background: Color::Rgb(250, 248, 245), // rgb(250, 248, 245)
+                accent: Color::Rgb(212, 175, 55),      // rgb(212, 175, 55)
+                text: Color::Rgb(34, 32, 30),          // rgb(34, 32, 30)
+                banner: Color::Rgb(236, 207, 122),     // rgb(236, 207, 122)
+                selected: Color::Rgb(184, 134, 11),    // rgb(184, 134, 11)
             },
         }
     }
